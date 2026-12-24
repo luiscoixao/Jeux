@@ -97,9 +97,6 @@ export async function analyse(sans, onProgress, stopped){
   return score(evals, sans, bests);
 }
 
-// Correspondance approximative et courante entre perte moyenne par coup et Elo
-export const eloFromLoss = cpl => Math.max(200, Math.min(2800, 3100 * Math.exp(-cpl / 100)));
-
 // Niveau d'après les résultats : Elo pour lequel le score attendu égale le score obtenu.
 // Une victoire et une défaite fictives contre un adversaire moyen évitent un résultat infini.
 export function levelFromResults(games){

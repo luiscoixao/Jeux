@@ -123,7 +123,7 @@ progress{ width:100%; height:8px; accent-color:var(--accent); }
 <button class="btn hidden" id="home" type="button">Accueil</button>
 
 <script type="module">
-import { analyse, closeEngine, eloFromLoss, levelFromResults } from "./chessplay/analyse.js";
+import { analyse, closeEngine, levelFromResults } from "./chessplay/analyse.js";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -190,7 +190,7 @@ function readGame(g, user){
   const moves = movesFromPgn(g.pgn);
   if(!moves.length) return null;
   const result = me.result === "win" ? "win" : DRAWS.includes(me.result) ? "draw" : "loss";
-  return { id:user + "|" + (g.url || g.end_time), color, opp, moves, result, end:g.end_time, rating:me.rating, type:timeClass(g),
+  return { id:user + "|" + (g.url || g.end_time), color, opp, moves, result, end:g.end_time, rating:me.rating, name:me.username, type:timeClass(g),
     reason: REASONS[result === "win" ? opp.result : me.result] || "" };
 }
 
@@ -208,10 +208,13 @@ function addGame(g){
   side.setAttribute("role", "img");
   side.setAttribute("aria-label", g.color === "white" ? "Avec les Blancs" : "Avec les Noirs");
   const info = el("div", "info");
+  const me = el("div", "opp", g.name + " ");
+  me.append(el("span", "", "(" + g.rating + ")"));
   const opp = el("div", "opp", g.opp.username + " ");
+  opp.prepend(el("span", "", "contre "));
   opp.append(el("span", "", "(" + g.opp.rating + ")"));
   const date = new Date(g.end * 1000).toLocaleDateString("fr-FR", {day:"numeric", month:"short", year:"numeric"});
-  info.append(opp, el("div", "meta", [date, plural(Math.ceil(g.moves.length / 2), "coup"), g.reason].filter(Boolean).join(" · ")));
+  info.append(me, opp, el("div", "meta", [date, plural(Math.ceil(g.moves.length / 2), "coup"), g.reason].filter(Boolean).join(" · ")));
   const head = el("div", "head");
   head.append(side, info, el("span", "res " + g.result, {win:"Gagnée", loss:"Perdue", draw:"Nulle"}[g.result]));
   g.button = el("button", "btn", "Analyser");
@@ -284,12 +287,8 @@ async function work(){
 
 function showReport(g){
   const r = reports[g.id], parts = [];
-  if(r.me && r.me.n >= 10){
-    const e = round(eloFromLoss(r.me.cpl), 50);
-    const p = el("p", "", "Niveau de jeu estimé");
-    p.append(el("br"), el("span", "big", Math.max(100, e - 200) + " à " + (e + 200)));
-    parts.push(p);
-  }else parts.push(el("p", "note", "Partie trop courte pour estimer un niveau."));
+  g.verdict = el("p");
+  parts.push(g.verdict);
   const t = el("table"), thead = el("thead"), body = el("tbody");
   const line = (tag, cells) => { const tr = el("tr"); cells.forEach(c => tr.append(el(tag, "", c))); return tr; };
   thead.append(line("th", ["", "Vous", "Adversaire"]));
@@ -320,6 +319,25 @@ $("home").onclick = () => {
 };
 addEventListener("scroll", () => $("home").classList.toggle("hidden", scrollY < 200), {passive:true});
 
+// Situe une partie par rapport à la précision habituelle du joueur, à cadence égale
+const usable = g => reports[g.id] && reports[g.id].me && reports[g.id].me.n >= 10;
+const mean = l => l.reduce((s, x) => s + x, 0) / l.length;
+
+function showVerdict(g){
+  if(!usable(g)){ g.verdict.className = "note"; g.verdict.textContent = "Partie trop courte pour être comparée aux autres."; return; }
+  const others = all.filter(x => x !== g && x.type === g.type && usable(x)).map(x => reports[x.id].me.acc);
+  if(others.length < 4){
+    g.verdict.className = "note";
+    g.verdict.textContent = "Analysez au moins 5 parties de cette cadence pour situer celle-ci.";
+    return;
+  }
+  const usual = mean(others), gap = reports[g.id].me.acc - usual;
+  g.verdict.className = "";
+  g.verdict.replaceChildren(
+    el("strong", "", gap >= 5 ? "Au-dessus de votre jeu habituel" : gap <= -5 ? "En dessous de votre jeu habituel" : "À votre niveau habituel"),
+    el("br"), el("span", "note", "Précision moyenne de vos autres parties : " + Math.round(usual) + " %."));
+}
+
 /* ---------- Niveau récent ---------- */
 function showLevel(){
   $("level").classList.toggle("hidden", !all.length);
@@ -335,15 +353,13 @@ function showLevel(){
   });
   if(!box.children.length) box.append(el("p", "note", "Il faut au moins 5 parties terminées d'une même cadence pour calculer un niveau."));
 
-  const done = all.map(g => reports[g.id]).filter(r => r && r.me && r.me.n >= 10).slice(0, 20);
+  all.forEach(g => { if(g.verdict) showVerdict(g); });
+  const done = all.filter(usable);
   $("quality").replaceChildren();
   if(done.length >= 3){
-    const n = done.reduce((s, r) => s + r.me.n, 0);
-    const e = round(eloFromLoss(done.reduce((s, r) => s + r.me.cpl * r.me.n, 0) / n), 50);
-    const acc = Math.round(done.reduce((s, r) => s + r.me.acc, 0) / done.length);
-    const p = el("p", "", "D'après la qualité de vos coups");
-    p.append(el("br"), el("span", "big", Math.max(100, e - 150) + " à " + (e + 150)));
-    $("quality").append(p, el("p", "note", "Sur " + done.length + " parties analysées, précision moyenne " + acc + " %. Ordre de grandeur seulement."));
+    const p = el("p", "", "Précision moyenne de vos coups");
+    p.append(el("br"), el("span", "big", Math.round(mean(done.map(g => reports[g.id].me.acc))) + " %"));
+    $("quality").append(p, el("p", "note", "Sur " + done.length + " parties analysées."));
   }
   const left = all.slice(0, 10).filter(g => !reports[g.id]);
   $("batch").textContent = queue.length ? "Arrêter (" + plural(queue.length, "partie") + " à analyser)" : "Analyser mes 10 dernières parties";
