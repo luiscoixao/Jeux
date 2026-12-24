@@ -53,11 +53,24 @@ input{
 #message.err{ color:var(--danger); }
 #message:empty{ display:none; }
 #games{ list-style:none; margin:0 0 12px; padding:0; }
-#games a{
-  display:flex; align-items:center; gap:12px; min-height:66px; padding:10px 14px;
-  margin-bottom:8px; background:var(--panel); color:#fff; text-decoration:none;
-}
-#games a:active{ background:var(--field); }
+#games li{ background:var(--panel); padding:12px 14px; margin-bottom:8px; }
+.head{ display:flex; align-items:center; gap:12px; }
+#games .row{ margin-top:10px; }
+#games .btn{ flex:1; min-height:44px; }
+.report{ margin-top:12px; padding-top:12px; border-top:1px solid #555; font-size:15px; line-height:1.45; }
+.report p{ margin:0 0 8px; }
+.report p:last-child{ margin:0; }
+.report .err{ color:var(--danger); }
+.big{ font-size:24px; font-weight:700; }
+.note{ font-size:13px; color:var(--muted); line-height:1.4; }
+table{ width:100%; border-collapse:collapse; margin-bottom:8px; }
+th,td{ padding:4px 0; text-align:right; font-weight:400; }
+th:first-child,td:first-child{ text-align:left; color:var(--muted); }
+thead th{ font-size:13px; color:var(--muted); }
+progress{ width:100%; height:8px; accent-color:var(--accent); }
+#level h2{ margin:0 0 8px; font-size:16px; }
+#level p{ margin:0 0 10px; }
+#level .note{ margin-bottom:12px; }
 .side{ flex:none; width:22px; height:22px; border-radius:50%; border:2px solid #999; }
 .side.white{ background:#fff; }
 .side.black{ background:#111; }
@@ -86,21 +99,38 @@ input{
   </form>
 
   <p id="message" role="status"></p>
+
+  <section class="panel hidden" id="level">
+    <h2>Votre niveau récent</h2>
+    <div id="results"></div>
+    <div id="quality"></div>
+    <button class="btn wide" id="batch" type="button">Analyser mes 10 dernières parties</button>
+  </section>
+
   <ul id="games"></ul>
   <button class="btn wide hidden" id="more" type="button">Parties plus anciennes</button>
 
+  <p class="note" style="margin:14px 0 0;text-align:center">Analyse faite sur votre appareil par Stockfish (<a href="https://github.com/nmrugg/stockfish.js" style="color:inherit">logiciel libre, GPLv3</a>).</p>
   <p style="margin:14px 0 0"><a class="btn wide" href="chessscan.html">Partir d'une image</a></p>
 </div>
 
-<script>
+<script type="module">
+import { analyse, closeEngine, eloFromLoss, levelFromResults } from "./chessplay/analyse.js";
+
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
 const API = "https://api.chess.com/pub/player/";
-const PAGE = 15;
+const PAGE = 20;
+const SAVE_KEY = "chessplay.analyses.1";
 
 let archives = [];   // mois restant à lire, du plus ancien au plus récent
 let waiting = [];    // parties lues mais pas encore affichées
 let shown = 0;
+let all = [];        // parties affichées, de la plus récente à la plus ancienne
+let queue = [];      // parties à analyser
+let working = false;
+let reports = {};
+try{ reports = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; }catch(e){}
 let run = 0;         // évite de mélanger deux recherches
 
 function message(text, err){
@@ -136,6 +166,15 @@ const REASONS = { checkmated:"mat", resigned:"abandon", timeout:"temps", abandon
   agreed:"accord", repetition:"répétition", stalemate:"pat", insufficient:"matériel insuffisant",
   "50move":"50 coups", timevsinsufficient:"temps" };
 
+function timeClass(g){
+  if(g.time_class) return g.time_class;
+  const tc = String(g.time_control || "");
+  if(tc.includes("/")) return "daily";
+  const [base, inc] = tc.split("+").map(Number), t = base + 40 * (inc || 0);
+  return t < 180 ? "bullet" : t < 600 ? "blitz" : "rapid";
+}
+const TYPES = { daily:"Par correspondance", rapid:"Rapide", blitz:"Blitz", bullet:"Bullet" };
+
 function readGame(g, user){
   if(g.rules !== "chess" || !g.pgn || !g.end_time || /^\[SetUp "1"\]/m.test(g.pgn)) return null;
   const color = g.white.username.toLowerCase() === user ? "white" : "black";
@@ -143,35 +182,156 @@ function readGame(g, user){
   const moves = movesFromPgn(g.pgn);
   if(!moves.length) return null;
   const result = me.result === "win" ? "win" : DRAWS.includes(me.result) ? "draw" : "loss";
-  return { color, opp, moves, result, end:g.end_time,
+  return { id:user + "|" + (g.url || g.end_time), color, opp, moves, result, end:g.end_time, rating:me.rating, type:timeClass(g),
     reason: REASONS[result === "win" ? opp.result : me.result] || "" };
 }
 
+function el(tag, cls, text){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(text != null) e.textContent = text;
+  return e;
+}
+const plural = (n, w) => n + " " + w + (n > 1 ? "s" : "");
+const round = (x, step) => Math.round(x / step) * step;
+
 function addGame(g){
-  const el = (tag, cls, text) => {
-    const e = document.createElement(tag);
-    if(cls) e.className = cls;
-    if(text) e.textContent = text;
-    return e;
-  };
-  const a = el("a");
-  a.href = lichessUrl(g.moves, g.color);
-  a.target = "_blank";
-  a.rel = "noopener";
   const side = el("span", "side " + g.color);
   side.setAttribute("role", "img");
   side.setAttribute("aria-label", g.color === "white" ? "Avec les Blancs" : "Avec les Noirs");
   const info = el("div", "info");
   const opp = el("div", "opp", g.opp.username + " ");
   opp.append(el("span", "", "(" + g.opp.rating + ")"));
-  const n = Math.ceil(g.moves.length / 2);
   const date = new Date(g.end * 1000).toLocaleDateString("fr-FR", {day:"numeric", month:"short", year:"numeric"});
-  info.append(opp, el("div", "meta", [date, n + (n > 1 ? " coups" : " coup"), g.reason].filter(Boolean).join(" · ")));
-  a.append(side, info, el("span", "res " + g.result, {win:"Gagnée", loss:"Perdue", draw:"Nulle"}[g.result]));
+  info.append(opp, el("div", "meta", [date, plural(Math.ceil(g.moves.length / 2), "coup"), g.reason].filter(Boolean).join(" · ")));
+  const head = el("div", "head");
+  head.append(side, info, el("span", "res " + g.result, {win:"Gagnée", loss:"Perdue", draw:"Nulle"}[g.result]));
+  g.button = el("button", "btn", "Analyser");
+  g.button.type = "button";
+  g.button.onclick = () => queue.includes(g) ? unqueue(g) : enqueue([g]);
+  const link = el("a", "btn", "Lichess");
+  link.href = lichessUrl(g.moves, g.color);
+  link.target = "_blank";
+  link.rel = "noopener";
+  const row = el("div", "row");
+  row.append(g.button, link);
+  g.box = el("div", "report hidden");
   const li = el("li");
-  li.append(a);
+  li.append(head, row, g.box);
   $("games").append(li);
+  all.push(g);
+  if(reports[g.id]) showReport(g);
 }
+
+/* ---------- Analyse ---------- */
+function enqueue(games){
+  games.filter(g => !queue.includes(g) && !reports[g.id]).forEach(g => {
+    queue.push(g);
+    g.button.textContent = "Arrêter";
+    g.box.className = "report";
+    g.box.replaceChildren(el("p", "note", "En attente…"));
+  });
+  showLevel();
+  work();
+}
+
+function unqueue(g){
+  queue = queue.filter(x => x !== g);
+  g.button.textContent = "Analyser";
+  g.box.className = "report hidden";
+  showLevel();
+}
+
+async function work(){
+  if(working) return;
+  working = true;
+  let lock = null;
+  try{ lock = await navigator.wakeLock.request("screen"); }catch(e){}
+  while(queue.length){
+    const g = queue[0], bar = el("progress");
+    bar.max = 1; bar.value = 0;
+    bar.setAttribute("aria-label", "Analyse en cours");
+    g.box.replaceChildren(el("p", "note", "Analyse en cours…"), bar);
+    try{
+      const a = await analyse(g.moves, x => { bar.value = x; }, () => queue[0] !== g);
+      if(!a || queue[0] !== g) continue;
+      queue.shift();
+      const other = g.color === "white" ? "black" : "white";
+      reports[g.id] = { me:a[g.color], opp:a[other], key:a.key && { ...a.key, mine:a.key.color === g.color } };
+      try{ localStorage.setItem(SAVE_KEY, JSON.stringify(reports)); }catch(e){}
+      showReport(g);
+    }catch(e){
+      if(queue[0] === g){
+        queue.shift();
+        g.button.textContent = "Réessayer";
+        g.box.replaceChildren(el("p", "err", "L'analyse n'a pas abouti."));
+      }
+    }
+    showLevel();
+  }
+  closeEngine();
+  if(lock) lock.release().catch(() => {});
+  working = false;
+}
+
+function showReport(g){
+  const r = reports[g.id], parts = [];
+  g.button.classList.add("hidden");
+  if(r.me && r.me.n >= 10){
+    const e = round(eloFromLoss(r.me.cpl), 50);
+    const p = el("p", "", "Niveau de jeu estimé");
+    p.append(el("br"), el("span", "big", Math.max(100, e - 200) + " à " + (e + 200)));
+    parts.push(p);
+  }else parts.push(el("p", "note", "Partie trop courte pour estimer un niveau."));
+  const t = el("table"), thead = el("thead"), body = el("tbody");
+  const line = (tag, cells) => { const tr = el("tr"); cells.forEach(c => tr.append(el(tag, "", c))); return tr; };
+  thead.append(line("th", ["", "Vous", "Adversaire"]));
+  const get = (x, k) => x ? x[k] : "–";
+  body.append(
+    line("td", ["Précision", r.me ? r.me.acc + " %" : "–", r.opp ? r.opp.acc + " %" : "–"]),
+    line("td", ["Imprécisions", get(r.me, "inac"), get(r.opp, "inac")]),
+    line("td", ["Erreurs", get(r.me, "err"), get(r.opp, "err")]),
+    line("td", ["Gaffes", get(r.me, "blun"), get(r.opp, "blun")]));
+  t.append(thead, body);
+  parts.push(t);
+  if(r.key) parts.push(el("p", "", "Le tournant : " + r.key.move + (r.key.mine ? " (vous)" : " (adversaire)")
+    + (r.key.best ? ". Meilleur coup : " + r.key.best + "." : ".")));
+  else parts.push(el("p", "", "Aucune erreur importante dans cette partie."));
+  g.box.className = "report";
+  g.box.replaceChildren(...parts);
+}
+
+/* ---------- Niveau récent ---------- */
+function showLevel(){
+  $("level").classList.toggle("hidden", !all.length);
+  const box = $("results"), types = {};
+  box.replaceChildren();
+  all.forEach(g => { const l = types[g.type] ||= []; if(l.length < 20) l.push(g); });
+  Object.entries(types).sort((a, b) => b[1].length - a[1].length).forEach(([type, l]) => {
+    if(l.length < 5) return;
+    const { elo, margin } = levelFromResults(l.map(g => ({ opp:g.opp.rating, score:{win:1, draw:.5, loss:0}[g.result] })));
+    const p = el("p", "", (TYPES[type] || type) + ", d'après vos résultats");
+    p.append(el("br"), el("span", "big", round(Math.max(100, elo - margin), 10) + " à " + round(elo + margin, 10)));
+    box.append(p, el("p", "note", "Sur " + l.length + " parties. Classement Chess.com après la dernière : " + l[0].rating + "."));
+  });
+  if(!box.children.length) box.append(el("p", "note", "Il faut au moins 5 parties terminées d'une même cadence pour calculer un niveau."));
+
+  const done = all.map(g => reports[g.id]).filter(r => r && r.me && r.me.n >= 10).slice(0, 20);
+  $("quality").replaceChildren();
+  if(done.length >= 3){
+    const n = done.reduce((s, r) => s + r.me.n, 0);
+    const e = round(eloFromLoss(done.reduce((s, r) => s + r.me.cpl * r.me.n, 0) / n), 50);
+    const acc = Math.round(done.reduce((s, r) => s + r.me.acc, 0) / done.length);
+    const p = el("p", "", "D'après la qualité de vos coups");
+    p.append(el("br"), el("span", "big", Math.max(100, e - 150) + " à " + (e + 150)));
+    $("quality").append(p, el("p", "note", "Sur " + done.length + " parties analysées, précision moyenne " + acc + " %. Ordre de grandeur seulement."));
+  }
+  const left = all.slice(0, 10).filter(g => !reports[g.id]);
+  $("batch").textContent = queue.length ? "Arrêter (" + plural(queue.length, "partie") + " à analyser)" : "Analyser mes 10 dernières parties";
+  $("batch").classList.toggle("hidden", !queue.length && !left.length);
+}
+
+$("batch").onclick = () => queue.length ? [...queue].forEach(unqueue) : enqueue(all.slice(0, 10));
 
 async function showMore(user, id){
   $("more").disabled = true;
@@ -186,7 +346,8 @@ async function showMore(user, id){
     const batch = waiting.splice(0, PAGE);
     batch.forEach(addGame);
     shown += batch.length;
-    message(shown ? "Touchez une partie terminée pour l'ouvrir dans Lichess." : "Aucune partie terminée trouvée.");
+    message(shown ? "" : "Aucune partie terminée trouvée.");
+    showLevel();
   }catch(e){
     if(id === run) fail(e);
   }
@@ -206,7 +367,8 @@ async function start(){
   if(!user){ message("Indiquez votre pseudo Chess.com.", true); return; }
   try{ localStorage.setItem(USER_KEY, $("user").value.trim()); }catch(e){}
   const id = ++run;
-  archives = []; waiting = []; shown = 0;
+  archives = []; waiting = []; shown = 0; all = []; queue = [];
+  $("level").classList.add("hidden");
   $("games").textContent = "";
   $("more").classList.add("hidden");
   message("Chargement des parties…");
