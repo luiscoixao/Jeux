@@ -39,7 +39,7 @@ async function evaluate(uci, whiteToMove){
   return { cp: whiteToMove ? cp : -cp, best: best.split(" ")[1] };
 }
 
-// Formules de précision publiées par Lichess
+// Formules de précision inspirées de celles de Lichess
 const winPct = cp => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 const moveAccuracy = loss => Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669 + 1));
 
@@ -48,17 +48,30 @@ function deviation(a){
   return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / a.length);
 }
 
+// Précision d'un joueur. wins : chances de gain (0 à 100) de ce joueur, avant et après chaque coup ;
+// first : 0 s'il a les Blancs, 1 s'il a les Noirs.
+// Dans la moyenne harmonique, un coup compte au moins 10 : une seule grosse gaffe n'écrase pas toute la partie.
+export function accuracy(wins, first){
+  const n = wins.length - 1, size = Math.max(2, Math.min(8, Math.floor(n / 10)));
+  let sum = 0, weights = 0, inverse = 0, k = 0;
+  for(let i = first; i < n; i += 2){
+    const acc = moveAccuracy(Math.max(0, wins[i] - wins[i + 1]));
+    const from = Math.max(0, Math.min(i + 2 - size, n + 1 - size));
+    const w = Math.max(.5, Math.min(12, deviation(wins.slice(from, from + size))));
+    sum += acc * w; weights += w; inverse += 1 / Math.max(acc, 10); k++;
+  }
+  return k ? Math.round((sum / weights + k / inverse) * 5) / 10 : null;
+}
+
 export function score(evals, sans, bests){
   const wins = evals.map(winPct), n = sans.length;
-  const size = Math.max(2, Math.min(8, Math.floor(n / 10)));
-  const make = () => ({ list:[], best:0, exc:0, good:0, inac:0, err:0, miss:0, blun:0 });
+  const make = () => ({ n:0, best:0, exc:0, good:0, inac:0, err:0, miss:0, blun:0 });
   const side = { white:make(), black:make() };
   let key = null, before = 0;   // before : perte du coup précédent (celui de l'autre joueur)
   for(let i = 0; i < n; i++){
     const white = i % 2 === 0, s = side[white ? "white" : "black"], sign = white ? 1 : -1;
     const loss = Math.max(0, sign * (wins[i] - wins[i + 1]));
-    const from = Math.max(0, Math.min(i + 2 - size, n + 1 - size));
-    s.list.push({ acc: moveAccuracy(loss), w: Math.max(.5, Math.min(12, deviation(wins.slice(from, from + size)))) });
+    s.n++;
     if(sans[i] === (bests[i] || "").replace(/[+#]/g, "")) s.best++;
     else if(loss >= 10 && before >= 10) s.miss++;   // l'autre venait de se tromper, occasion non saisie
     else if(loss >= 15) s.blun++;
@@ -70,15 +83,10 @@ export function score(evals, sans, bests){
     if(loss >= 10 && (!key || loss > key.loss))
       key = { loss, move: Math.floor(i / 2) + 1 + (white ? ". " : "... ") + sans[i], color: white ? "white" : "black", best: bests[i] };
   }
-  const out = { key, wins:wins.map(Math.round) };
-  for(const c of ["white", "black"]){
-    const { list, ...counts } = side[c], k = list.length;
-    if(!k){ out[c] = null; continue; }
-    const weighted = list.reduce((a, m) => a + m.acc * m.w, 0) / list.reduce((a, m) => a + m.w, 0);
-    const harmonic = k / list.reduce((a, m) => a + 1 / Math.max(m.acc, 1), 0);
-    out[c] = { n:k, acc:Math.round((weighted + harmonic) * 5) / 10, ...counts };
-  }
-  return out;
+  const rounded = wins.map(Math.round), flipped = rounded.map(x => 100 - x);
+  return { key, wins:rounded,
+    white: side.white.n ? { ...side.white, acc:accuracy(rounded, 0) } : null,
+    black: side.black.n ? { ...side.black, acc:accuracy(flipped, 1) } : null };
 }
 
 export async function analyse(sans, onProgress, stopped){

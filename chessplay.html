@@ -127,7 +127,7 @@ progress{ width:100%; height:8px; accent-color:var(--accent); }
 <button class="btn hidden" id="home" type="button">Accueil</button>
 
 <script type="module">
-import { analyse, closeEngine, levelFromResults } from "./chessplay/analyse.js?v=4";
+import { accuracy, analyse, closeEngine, levelFromResults } from "./chessplay/analyse.js?v=5";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -315,6 +315,10 @@ function curve(wins){
 
 function showReport(g){
   const r = reports[g.id], parts = [];
+  // Recalcul depuis la courbe : les analyses enregistrées suivent toujours la formule actuelle
+  const first = g.color === "white" ? 0 : 1;
+  if(r.me) r.me.acc = accuracy(r.wins, first);
+  if(r.opp) r.opp.acc = accuracy(r.wins.map(x => 100 - x), 1 - first);
   g.verdict = el("p");
   parts.push(g.verdict);
   parts.push(curve(r.wins), el("p", "note", "Plus la courbe est haute, meilleure est votre position."));
