@@ -337,6 +337,8 @@ h1{
     </div>
   </section>
 
+  <a class="btn hidden" id="backLink" href="chessplay.html">Accueil CHESSPLAY</a>
+
   <div id="status"></div>
 
 </div>
@@ -372,6 +374,7 @@ let sideToMove = "w";
 let templates = null;
 
 const $ = id => document.getElementById(id);
+if(new URLSearchParams(location.search).get("de") === "chessplay") $("backLink").classList.remove("hidden");
 
 function emptyBoard(){
   return Array.from({length:8},()=>Array(8).fill(""));
