@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>CHESSPLAY</title>
+
+<link rel="apple-touch-icon" href="iconchessfen.png" />
+<link rel="icon" href="iconchessfen.png" />
+
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="CHESSPLAY" />
+<meta name="theme-color" content="#2c2c2c" />
+
+<style>
+:root{
+  --bg:#2c2c2c; --panel:#3a3a3a; --field:#4a4a4a; --text:#fff; --muted:#c9c9c9;
+  --accent:#d4af37; --danger:#ff8a76; --ok:#a9d18e;
+}
+*{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html,body{
+  margin:0; padding:0; background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;
+}
+body{
+  min-height:100vh; display:flex; flex-direction:column; align-items:center;
+  padding:0 12px calc(18px + env(safe-area-inset-bottom));
+}
+h1{
+  margin:calc(env(safe-area-inset-top) + 18px) 0 14px;
+  font-size:28px; line-height:1.08; font-weight:700; text-align:center;
+}
+.app{ width:100%; max-width:560px; }
+.panel{ background:var(--panel); padding:14px; margin-bottom:12px; box-shadow:0 8px 20px rgba(0,0,0,.18); }
+label{ display:block; font-size:14px; color:var(--muted); margin-bottom:6px; }
+.row{ display:flex; gap:10px; }
+input{
+  flex:1; min-width:0; min-height:46px; border:none; border-radius:0; background:var(--field);
+  color:#fff; font:inherit; font-size:16px; padding:0 12px; appearance:none; -webkit-appearance:none;
+}
+.btn{
+  min-height:46px; border:none; border-radius:0; background:var(--field); color:#fff;
+  font:inherit; font-size:15px; font-weight:700; padding:0 16px; cursor:pointer;
+  display:flex; align-items:center; justify-content:center; text-decoration:none;
+  appearance:none; -webkit-appearance:none;
+}
+.btn.primary{ background:var(--accent); color:#1d1d1d; }
+.btn.wide{ width:100%; }
+.btn:disabled{ opacity:.45; }
+:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+#message{ margin:0 0 12px; font-size:15px; line-height:1.4; color:var(--muted); text-align:center; }
+#message.err{ color:var(--danger); }
+#message:empty{ display:none; }
+#games{ list-style:none; margin:0 0 12px; padding:0; }
+#games a{
+  display:flex; align-items:center; gap:12px; min-height:66px; padding:10px 14px;
+  margin-bottom:8px; background:var(--panel); color:#fff; text-decoration:none;
+}
+#games a:active{ background:var(--field); }
+.side{ flex:none; width:22px; height:22px; border-radius:50%; border:2px solid #999; }
+.side.white{ background:#fff; }
+.side.black{ background:#111; }
+.info{ flex:1; min-width:0; }
+.opp{ font-size:16px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.opp span{ font-weight:400; color:var(--muted); }
+.meta{ font-size:13px; color:var(--muted); margin-top:3px; }
+.res{ flex:none; font-size:14px; font-weight:700; }
+.res.win{ color:var(--ok); }
+.res.loss{ color:var(--danger); }
+.res.draw{ color:var(--muted); }
+.hidden{ display:none !important; }
+</style>
+</head>
+<body>
+
+<h1>CHESSPLAY</h1>
+
+<div class="app">
+  <form class="panel" id="form">
+    <label for="user">Pseudo Chess.com</label>
+    <div class="row">
+      <input id="user" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+      <button class="btn primary" id="load" type="submit">Actualiser</button>
+    </div>
+  </form>
+
+  <p id="message" role="status"></p>
+  <ul id="games"></ul>
+  <button class="btn wide hidden" id="more" type="button">Parties plus anciennes</button>
+
+  <p style="margin:14px 0 0"><a class="btn wide" href="chessscan.html">Partir d'une image</a></p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const USER_KEY = "chessplay.user";
+const API = "https://api.chess.com/pub/player/";
+const PAGE = 15;
+
+let archives = [];   // mois restant à lire, du plus ancien au plus récent
+let waiting = [];    // parties lues mais pas encore affichées
+let shown = 0;
+let run = 0;         // évite de mélanger deux recherches
+
+function message(text, err){
+  $("message").textContent = text || "";
+  $("message").className = err ? "err" : "";
+}
+
+async function getJSON(url){
+  const r = await fetch(url);
+  if(!r.ok) throw Object.assign(new Error("HTTP " + r.status), {status:r.status});
+  return r.json();
+}
+
+// Ne garde que les coups : ni en-têtes, ni pendules, ni commentaires
+function movesFromPgn(pgn){
+  const text = pgn
+    .replace(/^\s*\[[^\n]*\]\s*$/gm, " ")
+    .replace(/\{[^}]*\}/g, " ")
+    .replace(/\$\d+/g, " ");
+  return text.split(/\s+/)
+    .map(t => t.replace(/^\d+\.+/, "").replace(/[+#!?]+$/g, ""))
+    .filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
+}
+
+function lichessUrl(moves, color){
+  let s = "";
+  moves.forEach((m, i) => { s += (i ? " " : "") + (i % 2 ? "" : (i / 2 + 1) + ". ") + m; });
+  return "https://lichess.org/analysis/pgn/" + encodeURIComponent(s) + "?color=" + color;
+}
+
+const DRAWS = ["agreed","repetition","stalemate","insufficient","50move","timevsinsufficient"];
+const REASONS = { checkmated:"mat", resigned:"abandon", timeout:"temps", abandoned:"partie quittée",
+  agreed:"accord", repetition:"répétition", stalemate:"pat", insufficient:"matériel insuffisant",
+  "50move":"50 coups", timevsinsufficient:"temps" };
+
+function readGame(g, user){
+  if(g.rules !== "chess" || !g.pgn || !g.end_time || /^\[SetUp "1"\]/m.test(g.pgn)) return null;
+  const color = g.white.username.toLowerCase() === user ? "white" : "black";
+  const me = g[color], opp = g[color === "white" ? "black" : "white"];
+  const moves = movesFromPgn(g.pgn);
+  if(!moves.length) return null;
+  const result = me.result === "win" ? "win" : DRAWS.includes(me.result) ? "draw" : "loss";
+  return { color, opp, moves, result, end:g.end_time,
+    reason: REASONS[result === "win" ? opp.result : me.result] || "" };
+}
+
+function addGame(g){
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(text) e.textContent = text;
+    return e;
+  };
+  const a = el("a");
+  a.href = lichessUrl(g.moves, g.color);
+  a.target = "_blank";
+  a.rel = "noopener";
+  const side = el("span", "side " + g.color);
+  side.setAttribute("role", "img");
+  side.setAttribute("aria-label", g.color === "white" ? "Avec les Blancs" : "Avec les Noirs");
+  const info = el("div", "info");
+  const opp = el("div", "opp", g.opp.username + " ");
+  opp.append(el("span", "", "(" + g.opp.rating + ")"));
+  const n = Math.ceil(g.moves.length / 2);
+  const date = new Date(g.end * 1000).toLocaleDateString("fr-FR", {day:"numeric", month:"short", year:"numeric"});
+  info.append(opp, el("div", "meta", [date, n + (n > 1 ? " coups" : " coup"), g.reason].filter(Boolean).join(" · ")));
+  a.append(side, info, el("span", "res " + g.result, {win:"Gagnée", loss:"Perdue", draw:"Nulle"}[g.result]));
+  const li = el("li");
+  li.append(a);
+  $("games").append(li);
+}
+
+async function showMore(user, id){
+  $("more").disabled = true;
+  try{
+    while(waiting.length < PAGE && archives.length){
+      message("Chargement des parties…");
+      const month = await getJSON(archives[archives.length - 1]);
+      if(id !== run) return;
+      archives.pop();
+      waiting.push(...month.games.map(g => readGame(g, user)).filter(Boolean).sort((a, b) => b.end - a.end));
+    }
+    const batch = waiting.splice(0, PAGE);
+    batch.forEach(addGame);
+    shown += batch.length;
+    message(shown ? "Touchez une partie terminée pour l'ouvrir dans Lichess." : "Aucune partie terminée trouvée.");
+  }catch(e){
+    if(id === run) fail(e);
+  }
+  if(id !== run) return;
+  $("more").disabled = false;
+  $("more").classList.toggle("hidden", !waiting.length && !archives.length);
+}
+
+function fail(e){
+  message(e.status === 404 ? "Ce pseudo n'existe pas sur Chess.com."
+    : e.status === 429 ? "Trop de demandes. Réessayez dans une minute."
+    : "Chess.com ne répond pas. Vérifiez la connexion, puis touchez Actualiser.", true);
+}
+
+async function start(){
+  const user = $("user").value.trim().toLowerCase();
+  if(!user){ message("Indiquez votre pseudo Chess.com.", true); return; }
+  try{ localStorage.setItem(USER_KEY, $("user").value.trim()); }catch(e){}
+  const id = ++run;
+  archives = []; waiting = []; shown = 0;
+  $("games").textContent = "";
+  $("more").classList.add("hidden");
+  message("Chargement des parties…");
+  try{
+    const list = (await getJSON(API + encodeURIComponent(user) + "/games/archives")).archives;
+    if(id !== run) return;
+    archives = list;
+  }catch(e){
+    if(id === run) fail(e);
+    return;
+  }
+  await showMore(user, id);
+  $("more").onclick = () => showMore(user, id);
+}
+
+$("form").onsubmit = e => { e.preventDefault(); $("user").blur(); start(); };
+
+let saved = "";
+try{ saved = localStorage.getItem(USER_KEY) || ""; }catch(e){}
+$("user").value = saved || "Luis_C_X";
+start();
+</script>
+
+</body>
+</html>
