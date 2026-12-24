@@ -51,25 +51,32 @@ function deviation(a){
 export function score(evals, sans, bests){
   const wins = evals.map(winPct), n = sans.length;
   const size = Math.max(2, Math.min(8, Math.floor(n / 10)));
-  const side = { white:{list:[], cpl:0, inac:0, err:0, blun:0}, black:{list:[], cpl:0, inac:0, err:0, blun:0} };
-  let key = null;
+  const make = () => ({ list:[], best:0, exc:0, good:0, inac:0, err:0, miss:0, blun:0 });
+  const side = { white:make(), black:make() };
+  let key = null, before = 0;   // before : perte du coup précédent (celui de l'autre joueur)
   for(let i = 0; i < n; i++){
     const white = i % 2 === 0, s = side[white ? "white" : "black"], sign = white ? 1 : -1;
     const loss = Math.max(0, sign * (wins[i] - wins[i + 1]));
     const from = Math.max(0, Math.min(i + 2 - size, n + 1 - size));
     s.list.push({ acc: moveAccuracy(loss), w: Math.max(.5, Math.min(12, deviation(wins.slice(from, from + size)))) });
-    s.cpl += Math.max(0, sign * (evals[i] - evals[i + 1]));
-    if(loss >= 15) s.blun++; else if(loss >= 10) s.err++; else if(loss >= 5) s.inac++;
+    if(sans[i] === (bests[i] || "").replace(/[+#]/g, "")) s.best++;
+    else if(loss >= 10 && before >= 10) s.miss++;   // l'autre venait de se tromper, occasion non saisie
+    else if(loss >= 15) s.blun++;
+    else if(loss >= 10) s.err++;
+    else if(loss >= 5) s.inac++;
+    else if(loss >= 2) s.good++;
+    else s.exc++;
+    before = loss;
     if(loss >= 10 && (!key || loss > key.loss))
       key = { loss, move: Math.floor(i / 2) + 1 + (white ? ". " : "... ") + sans[i], color: white ? "white" : "black", best: bests[i] };
   }
-  const out = { key };
+  const out = { key, wins:wins.map(Math.round) };
   for(const c of ["white", "black"]){
-    const { list, cpl, inac, err, blun } = side[c], k = list.length;
+    const { list, ...counts } = side[c], k = list.length;
     if(!k){ out[c] = null; continue; }
     const weighted = list.reduce((a, m) => a + m.acc * m.w, 0) / list.reduce((a, m) => a + m.w, 0);
     const harmonic = k / list.reduce((a, m) => a + 1 / Math.max(m.acc, 1), 0);
-    out[c] = { n:k, acc:Math.round((weighted + harmonic) / 2), cpl:cpl / k, inac, err, blun };
+    out[c] = { n:k, acc:Math.round((weighted + harmonic) * 5) / 10, ...counts };
   }
   return out;
 }

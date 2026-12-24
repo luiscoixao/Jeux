@@ -69,10 +69,14 @@ input{
 .report .err{ color:var(--danger); }
 .big{ font-size:24px; font-weight:700; }
 .note{ font-size:13px; color:var(--muted); line-height:1.4; }
-table{ width:100%; border-collapse:collapse; margin-bottom:8px; }
-th,td{ padding:4px 0; text-align:right; font-weight:400; }
-th:first-child,td:first-child{ text-align:left; color:var(--muted); }
-thead th{ font-size:13px; color:var(--muted); }
+table{ width:100%; border-collapse:collapse; margin:12px 0; table-layout:fixed; }
+th,td{ padding:7px 2px; text-align:center; font-weight:700; }
+th:first-child,td:first-child{ width:42%; text-align:left; font-weight:400; }
+thead th{ font-size:13px; color:var(--muted); font-weight:400; overflow:hidden; text-overflow:ellipsis; }
+.dot{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:9px; }
+tr.strong td{ font-size:19px; border-top:1px solid #555; border-bottom:1px solid #555; padding:11px 2px; }
+tr.strong td:first-child{ font-size:15px; }
+.curve{ display:block; width:100%; height:80px; background:#242424; }
 progress{ width:100%; height:8px; accent-color:var(--accent); }
 #level h2{ margin:0 0 8px; font-size:16px; }
 #level p{ margin:0 0 10px; }
@@ -123,13 +127,13 @@ progress{ width:100%; height:8px; accent-color:var(--accent); }
 <button class="btn hidden" id="home" type="button">Accueil</button>
 
 <script type="module">
-import { analyse, closeEngine, levelFromResults } from "./chessplay/analyse.js";
+import { analyse, closeEngine, levelFromResults } from "./chessplay/analyse.js?v=4";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
 const API = "https://api.chess.com/pub/player/";
 const PAGE = 20;
-const SAVE_KEY = "chessplay.analyses.1";
+const SAVE_KEY = "chessplay.analyses.2";
 
 let archives = [];   // mois restant à lire, du plus ancien au plus récent
 let waiting = [];    // parties lues mais pas encore affichées
@@ -138,6 +142,7 @@ let all = [];        // parties affichées, de la plus récente à la plus ancie
 let queue = [];      // parties à analyser
 let working = false;
 let reports = {};
+try{ localStorage.removeItem("chessplay.analyses.1"); }catch(e){}
 try{ reports = JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; }catch(e){}
 let run = 0;         // évite de mélanger deux recherches
 
@@ -268,7 +273,8 @@ async function work(){
       if(!a || queue[0] !== g) continue;
       queue.shift();
       const other = g.color === "white" ? "black" : "white";
-      reports[g.id] = { me:a[g.color], opp:a[other], key:a.key && { ...a.key, mine:a.key.color === g.color } };
+      reports[g.id] = { me:a[g.color], opp:a[other], wins:g.color === "white" ? a.wins : a.wins.map(x => 100 - x),
+        key:a.key && { ...a.key, mine:a.key.color === g.color } };
       try{ localStorage.setItem(SAVE_KEY, JSON.stringify(reports)); }catch(e){}
       showReport(g);
     }catch(e){
@@ -285,19 +291,49 @@ async function work(){
   working = false;
 }
 
+const KINDS = [["best","Meilleur","#8bc34a"], ["exc","Excellent","#5fb8a5"], ["good","Bon","#7fa8d1"],
+  ["inac","Imprécision","#e8c547"], ["err","Erreur","#f29b4b"], ["miss","Coup manqué","#f0828f"], ["blun","Gaffe","#e5484d"]];
+
+function curve(wins){
+  const NS = "http://www.w3.org/2000/svg", n = Math.max(1, wins.length - 1);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "curve");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Évolution de votre position au fil de la partie");
+  const draw = (d, attrs) => {
+    const e = document.createElementNS(NS, "path");
+    e.setAttribute("d", d);
+    Object.entries(attrs).forEach(a => e.setAttribute(...a));
+    svg.append(e);
+  };
+  draw("M0 100" + wins.map((w, i) => "L" + (i * 100 / n).toFixed(2) + " " + (100 - w)).join("") + "L100 100Z", { fill:"#e9e6df" });
+  draw("M0 50H100", { stroke:"#d4af37", "stroke-width":"1.5", "vector-effect":"non-scaling-stroke" });
+  return svg;
+}
+
 function showReport(g){
   const r = reports[g.id], parts = [];
   g.verdict = el("p");
   parts.push(g.verdict);
-  const t = el("table"), thead = el("thead"), body = el("tbody");
-  const line = (tag, cells) => { const tr = el("tr"); cells.forEach(c => tr.append(el(tag, "", c))); return tr; };
-  thead.append(line("th", ["", "Vous", "Adversaire"]));
-  const get = (x, k) => x ? x[k] : "–";
-  body.append(
-    line("td", ["Précision", r.me ? r.me.acc + " %" : "–", r.opp ? r.opp.acc + " %" : "–"]),
-    line("td", ["Imprécisions", get(r.me, "inac"), get(r.opp, "inac")]),
-    line("td", ["Erreurs", get(r.me, "err"), get(r.opp, "err")]),
-    line("td", ["Gaffes", get(r.me, "blun"), get(r.opp, "blun")]));
+  parts.push(curve(r.wins), el("p", "note", "Plus la courbe est haute, meilleure est votre position."));
+  const t = el("table"), thead = el("thead"), body = el("tbody"), headRow = el("tr");
+  ["", g.name, g.opp.username].forEach(c => headRow.append(el("th", "", c)));
+  thead.append(headRow);
+  const line = (label, a, b, color) => {
+    const tr = el("tr"), td = el("td");
+    if(color){ const d = el("span", "dot"); d.style.background = color; td.append(d); }
+    td.append(label);
+    tr.append(td, el("td", "", a), el("td", "", b));
+    body.append(tr);
+    return tr;
+  };
+  const get = (x, k) => x ? x[k] : "–", pc = x => x ? x.acc.toLocaleString("fr-FR") : "–";
+  line("Précision", pc(r.me), pc(r.opp)).className = "strong";
+  KINDS.forEach(([k, label, color]) => line(label, get(r.me, k), get(r.opp, k), color));
+  g.ratingRow = line("Classement de la partie (estimé)", "–", "–");
+  g.ratingRow.className = "strong";
   t.append(thead, body);
   parts.push(t);
   if(r.key) parts.push(el("p", "", "Le tournant : " + r.key.move + (r.key.mine ? " (vous)" : " (adversaire)")
@@ -322,6 +358,19 @@ addEventListener("scroll", () => $("home").classList.toggle("hidden", scrollY < 
 // Situe une partie par rapport à la précision habituelle du joueur, à cadence égale
 const usable = g => reports[g.id] && reports[g.id].me && reports[g.id].me.n >= 10;
 const mean = l => l.reduce((s, x) => s + x, 0) / l.length;
+
+// Classement de la partie : Elo du joueur, corrigé selon l'écart entre sa précision
+// et la précision courante à cette cadence (15 points d'Elo par point de précision)
+function showRating(g){
+  if(!usable(g)) return;
+  const accs = all.filter(x => x !== g && x.type === g.type && usable(x) && reports[x.id].opp)
+    .flatMap(x => [reports[x.id].me.acc, reports[x.id].opp.acc]);
+  const ref = accs.length >= 8 ? mean(accs) : 78, r = reports[g.id];
+  const cells = g.ratingRow.children;
+  const rate = (elo, x) => x ? Math.max(100, round(elo + Math.max(-400, Math.min(400, 15 * (x.acc - ref))), 50)) : "–";
+  cells[1].textContent = rate(g.rating, r.me);
+  cells[2].textContent = rate(g.opp.rating, r.opp);
+}
 
 function showVerdict(g){
   if(!usable(g)){ g.verdict.className = "note"; g.verdict.textContent = "Partie trop courte pour être comparée aux autres."; return; }
@@ -353,7 +402,7 @@ function showLevel(){
   });
   if(!box.children.length) box.append(el("p", "note", "Il faut au moins 5 parties terminées d'une même cadence pour calculer un niveau."));
 
-  all.forEach(g => { if(g.verdict) showVerdict(g); });
+  all.forEach(g => { if(g.verdict){ showVerdict(g); showRating(g); } });
   const done = all.filter(usable);
   $("quality").replaceChildren();
   if(done.length >= 3){
