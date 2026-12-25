@@ -217,6 +217,13 @@ h1{
 
 #cropWrap{ overflow:hidden; }
 
+/* Affichée à l'intérieur de CHESSPLAY : seul le cadre à ajuster reste visible */
+.integre, .integre body{ background:none; }
+.integre{ --accent:#6cc04a; }
+.integre body{ min-height:0; padding:0; }
+.integre h1, .integre .app > :not(#cropPanel){ display:none !important; }
+.integre #cropPanel{ background:none; padding:0; margin:0; box-shadow:none; }
+
 .handle{
   position:absolute;
   width:26px;
@@ -374,6 +381,9 @@ let sideToMove = "w";
 let templates = null;
 
 const $ = id => document.getElementById(id);
+const EMBED = new URLSearchParams(location.search).has("integre") && window.parent !== window;
+if(EMBED) document.documentElement.classList.add("integre");
+const tell = data => window.parent.postMessage({chessscan:data}, location.origin);
 if(new URLSearchParams(location.search).get("de") === "chessplay") $("backLink").classList.remove("hidden");
 
 function emptyBoard(){
@@ -430,7 +440,7 @@ function loadFile(file){
     dz.querySelector(".pick").textContent = "Autre capture";
     showCropper();
   };
-  img.onerror = () => setStatus("Impossible de lire cette image.", "err");
+  img.onerror = () => { setStatus("Impossible de lire cette image.", "err"); if(EMBED) tell({error:true}); };
   img.src = url;
 }
 
@@ -623,10 +633,11 @@ function showCropper(){
   cv.height = srcImg.height;
   cv.getContext("2d").drawImage(srcImg, 0, 0);
   $("cropPanel").classList.remove("hidden");
-  requestAnimationFrame(() => setTimeout(() => {
+  const read = () => setTimeout(() => {
     autoDetect();
     recognize();
-  }, 30));
+  }, 30);
+  if(EMBED) read(); else requestAnimationFrame(read);
 }
 
 function autoDetect(){
@@ -1152,6 +1163,7 @@ function toBoard(r, c){
 
 function showBoardPanels(){
   $("boardPanel").classList.remove("hidden");
+  if(EMBED) tell({fen:fullFen(), flipped, height:$("cropWrap").offsetHeight});
 }
 
 /* ---------- Apprentissage des corrections ---------- */
