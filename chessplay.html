@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
+<meta name="version" content="7" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -11,140 +12,182 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="CHESSPLAY" />
-<meta name="theme-color" content="#2c2c2c" />
+<meta name="theme-color" content="#17291f" />
 
 <style>
 :root{
-  --bg:#2c2c2c; --panel:#3a3a3a; --field:#4a4a4a; --text:#fff; --muted:#c9c9c9;
-  --accent:#d4af37; --danger:#ff8a76; --ok:#a9d18e;
+  --felt:#17291f; --panel:#20372a; --raised:#2d4a39; --line:#33503f;
+  --ivory:#f6f1e1; --muted:#b0c2b4; --green:#6cc04a; --loss:#ff9a82;
+  --sq-light:#ebe5cc; --sq-dark:#5c9150;
+  --round:ui-rounded,"SF Pro Rounded","Nunito",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
 *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-html,body{
-  margin:0; padding:0; background:var(--bg); color:var(--text);
-  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif;
-}
-body{
-  min-height:100vh; display:flex; flex-direction:column; align-items:center;
-  padding:0 12px calc(18px + env(safe-area-inset-bottom));
-}
-h1{
-  margin:calc(env(safe-area-inset-top) + 18px) 0 14px;
-  font-size:28px; line-height:1.08; font-weight:700; text-align:center;
-}
-.app{ width:100%; max-width:560px; }
-.panel{ background:var(--panel); padding:14px; margin-bottom:12px; box-shadow:0 8px 20px rgba(0,0,0,.18); }
-label{ display:block; font-size:14px; color:var(--muted); margin-bottom:6px; }
-.row{ display:flex; gap:10px; }
-input{
-  flex:1; min-width:0; min-height:46px; border:none; border-radius:0; background:var(--field);
-  color:#fff; font:inherit; font-size:16px; padding:0 12px; appearance:none; -webkit-appearance:none;
-}
-.btn{
-  min-height:46px; border:none; border-radius:0; background:var(--field); color:#fff;
-  font:inherit; font-size:15px; font-weight:700; padding:0 16px; cursor:pointer;
-  display:flex; align-items:center; justify-content:center; text-decoration:none;
-  appearance:none; -webkit-appearance:none;
-}
-.btn.primary{ background:var(--accent); color:#1d1d1d; }
-.btn.wide{ width:100%; }
-.btn:disabled{ opacity:.45; }
-:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
-#message{ margin:0 0 12px; font-size:15px; line-height:1.4; color:var(--muted); text-align:center; }
-#message.err{ color:var(--danger); }
-#message:empty{ display:none; }
-#games{ list-style:none; margin:0 0 12px; padding:0; }
-#games li{ background:var(--panel); padding:12px 14px; margin-bottom:8px; }
-.head{ display:flex; align-items:center; gap:12px; }
-#games .row{ margin-top:10px; }
-#games .btn{ flex:1; min-height:44px; }
-#home{
-  position:fixed; left:50%; transform:translateX(-50%); z-index:5;
-  bottom:calc(14px + env(safe-area-inset-bottom)); padding:0 28px;
-  background:var(--accent); color:#1d1d1d; box-shadow:0 4px 16px rgba(0,0,0,.5);
-}
-.app{ padding-bottom:70px; }
-.report{ margin-top:12px; padding-top:12px; border-top:1px solid #555; font-size:15px; line-height:1.45; }
-.report p{ margin:0 0 8px; }
-.report p:last-child{ margin:0; }
-.report .err{ color:var(--danger); }
-.big{ font-size:24px; font-weight:700; }
-.note{ font-size:13px; color:var(--muted); line-height:1.4; }
-table{ width:100%; border-collapse:collapse; margin:12px 0; table-layout:fixed; }
-th,td{ padding:7px 2px; text-align:center; font-weight:700; }
-th:first-child,td:first-child{ width:42%; text-align:left; font-weight:400; }
-thead th{ font-size:13px; color:var(--muted); font-weight:400; overflow:hidden; text-overflow:ellipsis; }
-.dot{ display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:9px; }
-tr.strong td{ font-size:19px; border-top:1px solid #555; border-bottom:1px solid #555; padding:11px 2px; }
-tr.strong td:first-child{ font-size:15px; }
-.curve{ display:block; width:100%; height:80px; background:#242424; }
-progress{ width:100%; height:8px; accent-color:var(--accent); }
-#level h2, #train h2{ margin:0 0 8px; font-size:16px; }
-#train p{ margin:0; }
-#train h3{ margin:14px 0 8px; font-size:14px; font-weight:400; color:var(--muted); }
-#train .btn + .btn{ margin-top:8px; }
-#level p{ margin:0 0 10px; }
-#level .note{ margin-bottom:12px; }
-.side{ flex:none; width:22px; height:22px; border-radius:50%; border:2px solid #999; }
-.side.white{ background:#fff; }
-.side.black{ background:#111; }
-.info{ flex:1; min-width:0; }
-.opp{ font-size:16px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.opp span{ font-weight:400; color:var(--muted); }
-.meta{ font-size:13px; color:var(--muted); margin-top:3px; }
-.res{ flex:none; font-size:14px; font-weight:700; }
-.res.win{ color:var(--ok); }
-.res.loss{ color:var(--danger); }
-.res.draw{ color:var(--muted); }
+html,body{ margin:0; background:var(--felt); color:var(--ivory); font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif; }
+h1,h2,h3,.num,button,.btn,nav{ font-family:var(--round); }
+h1,h2,h3,p{ margin:0; }
+button{ font-size:16px; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+a{ color:inherit; }
+:focus-visible{ outline:2px solid var(--green); outline-offset:2px; }
 .hidden{ display:none !important; }
+main,header{ width:100%; max-width:600px; margin:0 auto; padding:0 16px; }
+main{ padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+
+header{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding-top:calc(env(safe-area-inset-top) + 14px); padding-bottom:14px; }
+header h1{ font-size:28px; font-weight:800; letter-spacing:-.01em; }
+#account{ min-height:44px; padding:0 14px; border-radius:22px; background:var(--panel); font-size:15px; font-weight:600; max-width:55vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#form{ background:var(--panel); border-radius:16px; padding:14px; margin-bottom:14px; }
+#form label{ display:block; font-size:14px; color:var(--muted); margin-bottom:6px; }
+#form div{ display:flex; gap:8px; }
+input{ flex:1; min-width:0; min-height:46px; border:0; border-radius:10px; background:var(--raised); color:var(--ivory); font:inherit; padding:0 12px; appearance:none; -webkit-appearance:none; }
+
+.btn{ display:flex; align-items:center; justify-content:center; min-height:48px; padding:0 18px; border-radius:12px; background:var(--raised); font-size:16px; font-weight:700; text-decoration:none; }
+.btn.primary{ background:var(--green); color:#10240f; }
+.btn.wide{ width:100%; }
+.btn:active{ filter:brightness(1.12); }
+.btn:disabled{ opacity:.5; }
+#message{ color:var(--muted); padding:8px 0 16px; }
+#message.err{ color:var(--loss); }
+#message:empty{ display:none; }
+#update{ margin-bottom:14px; }
+.note{ font-size:14px; color:var(--muted); }
+
+/* Parties */
+#games{ list-style:none; margin:14px 0; padding:0; background:var(--panel); border-radius:16px; overflow:hidden; }
+#games:empty{ display:none; }
+#games li + li{ border-top:1px solid var(--line); }
+.game{ display:flex; align-items:center; gap:14px; width:100%; padding:12px; text-align:left; font-family:inherit; }
+.game:active{ background:var(--raised); }
+.game .board{ width:76px; flex:none; border-radius:4px; }
+.info{ flex:1; min-width:0; }
+.who{ font-family:var(--round); font-size:17px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.elo{ font-size:14px; color:var(--muted); }
+.end{ flex:none; text-align:right; }
+.res{ font-family:var(--round); font-weight:700; }
+.res.win{ color:var(--green); } .res.loss{ color:var(--loss); } .res.draw{ color:var(--muted); }
+progress{ appearance:none; -webkit-appearance:none; display:block; width:100%; height:6px; border:0; border-radius:3px; overflow:hidden; background:var(--raised); margin-top:6px; }
+progress::-webkit-progress-bar{ background:var(--raised); }
+progress::-webkit-progress-value{ background:var(--green); }
+progress::-moz-progress-bar{ background:var(--green); }
+.board{ display:block; }
+
+/* Bilan */
+#detail{ padding-bottom:20px; }
+#back{ min-height:44px; padding-right:16px; font-weight:700; color:var(--green); }
+#detail h2{ font-size:24px; line-height:1.2; font-weight:800; margin:4px 0 2px; }
+#detail h3, #level h3, #train h3{ font-size:18px; font-weight:700; }
+#detail .board{ width:100%; border-radius:6px; margin:12px 0; }
+.actions{ display:flex; gap:10px; margin-top:16px; }
+.actions .btn{ flex:1; }
+.block{ margin-top:26px; }
+.curve{ display:block; width:100%; height:96px; border-radius:6px; background:#0f1d15; margin:10px 0 6px; }
+.duel{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:20px; }
+.duel > div{ background:var(--panel); border-radius:14px; padding:12px 14px; min-width:0; }
+.duel p{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.duel .num{ font-size:34px; line-height:1.2; font-weight:800; }
+.duel > .me{ background:var(--ivory); color:#17291f; }
+.duel .me .note{ color:#4d5f52; }
+.duel + .note{ margin-top:8px; }
+table{ width:100%; border-collapse:collapse; margin-top:8px; }
+td,th{ padding:9px 0; border-bottom:1px solid var(--line); text-align:center; font-family:var(--round); font-weight:700; font-size:17px; width:27%; }
+td:first-child,th:first-child{ text-align:left; width:46%; font:inherit; }
+thead th{ font:14px/1.3 var(--round); color:var(--muted); }
+tr:last-child td{ border-bottom:0; }
+.dot{ display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:10px; }
+.key{ display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; }
+.key + span{ margin-right:16px; }
+
+/* Niveau */
+.pace{ background:var(--panel); border-radius:16px; padding:16px; margin-bottom:14px; }
+.pace .num{ font-size:52px; line-height:1.05; font-weight:800; }
+.pace .spark{ display:block; width:100%; height:64px; margin:12px 0; overflow:visible; }
+.split{ display:flex; height:10px; border-radius:5px; overflow:hidden; gap:2px; margin:14px 0 6px; }
+
+/* Exercices */
+#train .note + .block{ margin-top:18px; }
+.links{ background:var(--panel); border-radius:16px; overflow:hidden; margin-top:10px; }
+.links a{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:62px; padding:10px 16px; text-decoration:none; }
+.links a + a{ border-top:1px solid var(--line); }
+.links a:active{ background:var(--raised); }
+.links b{ display:block; font-family:var(--round); font-size:17px; }
+.links svg{ flex:none; width:10px; height:16px; stroke:var(--muted); fill:none; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+
+nav{ position:fixed; inset:auto 0 0; z-index:5; background:var(--panel); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+nav div{ display:flex; max-width:600px; margin:0 auto; }
+nav button{ flex:1; min-height:60px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:13px; font-weight:600; color:var(--muted); }
+nav button[aria-current]{ color:var(--green); }
+nav svg{ width:24px; height:24px; fill:currentColor; }
 </style>
 </head>
 <body>
 
-<h1>CHESSPLAY</h1>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="P" viewBox="0 0 45 45"><path d="M22.500 7a7 7 0 0 1 4.500 12.300l2 2.700-2.500 2c.7 5 4 8 6 12h1.500v5h-23v-5h1.500c2-4 5.300-7 6-12l-2.500-2 2-2.700A7 7 0 0 1 22.500 7z"/></symbol>
+<symbol id="R" viewBox="0 0 45 45"><path d="M10 7h6v4h3.500V7h6v4H29V7h6v10l-4.500 4 1.500 13h3v7H10v-7h3l1.500-13L10 17z"/></symbol>
+<symbol id="N" viewBox="0 0 45 45"><path d="M18 4l5 4c10 1 14 11 13 28h1v5H11v-5h2c0-8 9-10 9-16-3 1-5 5-9 5l-5-4c0-5 6-8 8-12z"/></symbol>
+<symbol id="B" viewBox="0 0 45 45"><path d="M22.500 3a3 3 0 0 1 2 5.300c6 4.700 8.500 9.700 7.500 14.700-.6 3-2.500 4.500-4 5.500l2 6.500h5v6H10v-6h5l2-6.500c-1.500-1-3.400-2.500-4-5.500-1-5 1.500-10 7.500-14.700a3 3 0 0 1 2-5.300z"/></symbol>
+<symbol id="Q" viewBox="0 0 45 45"><path d="M7 9a2.500 2.500 0 1 1 1.500 4.500L14 20l1.500-11a2.500 2.500 0 1 1 3 0l4 9 4-9a2.500 2.500 0 1 1 3 0L31 20l5.500-6.500A2.500 2.500 0 1 1 38 9l-4 26h1v6H10v-6h1z"/></symbol>
+<symbol id="K" viewBox="0 0 45 45"><path d="M20.500 2h4v3.500H28v4h-3.500V14c4-3 12.500-2.500 12.500 5 0 6-5 9-6 16h4v6H10v-6h4c-1-7-6-10-6-16 0-7.500 8.500-8 12.500-5V9.500H17v-4h3.500z"/></symbol>
+</defs></svg>
 
-<div class="app">
-  <form class="panel" id="form">
+<header>
+  <h1>CHESSPLAY</h1>
+  <button id="account" type="button" aria-expanded="false" aria-controls="form"></button>
+</header>
+
+<main>
+  <button class="btn primary wide hidden" id="update" type="button">Installer la nouvelle version</button>
+
+  <form id="form" class="hidden">
     <label for="user">Pseudo Chess.com</label>
-    <div class="row">
+    <div>
       <input id="user" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
-      <button class="btn primary" id="load" type="submit">Actualiser</button>
+      <button class="btn primary" type="submit">Afficher</button>
     </div>
   </form>
 
   <p id="message" role="status"></p>
 
-  <section class="panel hidden" id="level">
-    <h2>Votre niveau récent</h2>
+  <section id="list">
+    <button class="btn wide hidden" id="batch" type="button"></button>
+    <ul id="games"></ul>
+    <button class="btn wide hidden" id="more" type="button">Parties plus anciennes</button>
+  </section>
+
+  <section id="detail" class="hidden"></section>
+
+  <section id="level" class="hidden">
     <div id="results"></div>
-    <div id="quality"></div>
-    <button class="btn wide" id="batch" type="button">Analyser mes 10 dernières parties</button>
   </section>
 
-  <section class="panel" id="train">
-    <h2>Travailler mes faiblesses</h2>
-    <p class="note">Exercices gratuits sur Lichess. Environ 10 minutes par jour.</p>
-    <h3>Saisir les cadeaux</h3>
-    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/hangingPiece">Pièces non protégées</a>
-    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/mateIn2">Mat en 2 coups</a>
-    <h3>Prendre son temps</h3>
-    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/defensiveMove">Trouver le coup défensif</a>
-    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/middlegame">Milieu de partie</a>
-    <h3>Protéger son roi</h3>
-    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/exposedKing">Roi exposé</a>
-    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/opening">Ouverture</a>
+  <section id="train" class="hidden">
+    <p class="note">Exercices gratuits sur Lichess, choisis d'après vos parties de décembre. Dix minutes par jour suffisent.</p>
+    <div class="block"><h3>Saisir les cadeaux</h3><div class="links">
+      <a href="https://lichess.org/training/hangingPiece"><span><b>Pièces non protégées</b><span class="note">Repérer ce qui est à prendre</span></span></a>
+      <a href="https://lichess.org/training/mateIn2"><span><b>Mat en 2 coups</b><span class="note">Conclure quand le roi est exposé</span></span></a>
+    </div></div>
+    <div class="block"><h3>Prendre son temps</h3><div class="links">
+      <a href="https://lichess.org/training/defensiveMove"><span><b>Coup défensif</b><span class="note">Voir la menace avant de jouer</span></span></a>
+      <a href="https://lichess.org/training/middlegame"><span><b>Milieu de partie</b><span class="note">Entre le 11e et le 20e coup</span></span></a>
+    </div></div>
+    <div class="block"><h3>Protéger son roi</h3><div class="links">
+      <a href="https://lichess.org/training/exposedKing"><span><b>Roi exposé</b><span class="note">Ce que coûte un roi sans abri</span></span></a>
+      <a href="https://lichess.org/training/opening"><span><b>Ouverture</b><span class="note">Bien sortir ses pièces</span></span></a>
+    </div></div>
+    <div class="block"><h3>Autre outil</h3><div class="links">
+      <a href="chessscan.html?de=chessplay" data-here><span><b>Partir d'une image</b><span class="note">Lire la position sur une capture</span></span></a>
+    </div></div>
+    <p class="note block">Les parties sont analysées sur votre appareil par Stockfish, un <a href="https://github.com/nmrugg/stockfish.js">logiciel libre (GPLv3)</a>.</p>
   </section>
+</main>
 
-  <ul id="games"></ul>
-  <button class="btn wide hidden" id="more" type="button">Parties plus anciennes</button>
-
-  <p class="note" style="margin:14px 0 0;text-align:center">Analyse faite sur votre appareil par Stockfish (<a href="https://github.com/nmrugg/stockfish.js" style="color:inherit">logiciel libre, GPLv3</a>).</p>
-  <p style="margin:14px 0 0"><a class="btn wide" href="chessscan.html?de=chessplay">Partir d'une image</a></p>
-</div>
-
-<button class="btn hidden" id="home" type="button">Accueil</button>
+<nav aria-label="Rubriques"><div>
+  <button type="button" data-tab="list"><svg viewBox="0 0 24 24"><path d="M5 3h7v9H3V5a2 2 0 0 1 2-2zm7 9h9v7a2 2 0 0 1-2 2h-7z"/><path d="M14 3h5a2 2 0 0 1 2 2v5h-7zM3 14h7v7H5a2 2 0 0 1-2-2z" opacity=".45"/></svg>Parties</button>
+  <button type="button" data-tab="level"><svg viewBox="0 0 24 24"><path d="M4 13h4v8H4zM10 8h4v13h-4zM16 3h4v18h-4z"/></svg>Niveau</button>
+  <button type="button" data-tab="train"><svg viewBox="0 0 45 45"><use href="#N"/></svg>Exercices</button>
+</div></nav>
 
 <script type="module">
-import { accuracy, analyse, closeEngine, levelFromResults } from "./chessplay/analyse.js?v=5";
+import { accuracy, analyse, closeEngine, levelFromResults, positionAt } from "./chessplay/analyse.js?v=7";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -212,7 +255,7 @@ function readGame(g, user){
   const moves = movesFromPgn(g.pgn);
   if(!moves.length) return null;
   const result = me.result === "win" ? "win" : DRAWS.includes(me.result) ? "draw" : "loss";
-  return { id:user + "|" + (g.url || g.end_time), color, opp, moves, result, end:g.end_time, rating:me.rating, name:me.username, type:timeClass(g),
+  return { id:user + "|" + (g.url || g.end_time), color, opp, moves, fen:g.fen || positionAt(moves, moves.length).fen, result, end:g.end_time, rating:me.rating, name:me.username, type:timeClass(g),
     reason: REASONS[result === "win" ? opp.result : me.result] || "" };
 }
 
@@ -222,57 +265,130 @@ function el(tag, cls, text){
   if(text != null) e.textContent = text;
   return e;
 }
+const NS = "http://www.w3.org/2000/svg";
+function svg(tag, attrs){
+  const e = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(a => e.setAttribute(...a));
+  return e;
+}
 const plural = (n, w) => n + " " + w + (n > 1 ? "s" : "");
 const round = (x, step) => Math.round(x / step) * step;
+const day = g => new Date(g.end * 1000).toLocaleDateString("fr-FR", {day:"numeric", month:"short"});
+const RESULT = {win:"Gagnée", loss:"Perdue", draw:"Nulle"};
 
+/* ---------- Échiquier ---------- */
+// marks : { e4:"couleur" } ; l'échiquier est tourné du côté du joueur
+function board(fen, black, marks, label){
+  const s = svg("svg", { viewBox:"0 0 8 8", class:"board", role:"img", "aria-label":label });
+  s.append(svg("rect", { width:8, height:8, fill:"var(--sq-light)" }));
+  let d = "";
+  for(let y = 0; y < 8; y++) for(let x = (y + 1) % 2; x < 8; x += 2) d += "M" + x + " " + y + "h1v1h-1z";
+  s.append(svg("path", { d, fill:"var(--sq-dark)" }));
+  const at = (x, y) => black ? [7 - x, 7 - y] : [x, y];
+  Object.entries(marks || {}).forEach(([sq, fill]) => {
+    const [x, y] = at(sq.charCodeAt(0) - 97, 8 - sq[1]);
+    s.append(svg("rect", { x, y, width:1, height:1, fill, opacity:.8 }));
+  });
+  fen.split(" ")[0].split("/").forEach((row, y) => {
+    let x = 0;
+    for(const c of row){
+      if(c > "0" && c < "9"){ x += +c; continue; }
+      const white = c === c.toUpperCase(), [px, py] = at(x++, y);
+      s.append(svg("use", { href:"#" + c.toUpperCase(), x:px + .04, y:py + .04, width:.92, height:.92,
+        fill:white ? "#fffdf5" : "#26241f", stroke:white ? "#4a473d" : "#d9d3bd", "stroke-width":white ? 1.6 : .9 }));
+    }
+  });
+  return s;
+}
+
+/* ---------- Liste des parties ---------- */
 function addGame(g){
-  const side = el("span", "side " + g.color);
-  side.setAttribute("role", "img");
-  side.setAttribute("aria-label", g.color === "white" ? "Avec les Blancs" : "Avec les Noirs");
-  const info = el("div", "info");
-  const me = el("div", "opp", g.name + " ");
-  me.append(el("span", "", "(" + g.rating + ")"));
-  const opp = el("div", "opp", g.opp.username + " ");
-  opp.prepend(el("span", "", "contre "));
-  opp.append(el("span", "", "(" + g.opp.rating + ")"));
-  const date = new Date(g.end * 1000).toLocaleDateString("fr-FR", {day:"numeric", month:"short", year:"numeric"});
-  info.append(me, opp, el("div", "meta", [date, plural(Math.ceil(g.moves.length / 2), "coup"), g.reason].filter(Boolean).join(" · ")));
-  const head = el("div", "head");
-  head.append(side, info, el("span", "res " + g.result, {win:"Gagnée", loss:"Perdue", draw:"Nulle"}[g.result]));
-  g.button = el("button", "btn", "Analyser");
-  g.button.type = "button";
-  g.button.onclick = () => reports[g.id] ? openReport(g, g.box.classList.contains("hidden")) : queue.includes(g) ? unqueue(g) : enqueue([g]);
-  const link = el("a", "btn", "Lichess");
-  link.href = lichessUrl(g.moves, g.color);
-  link.target = "_blank";
-  link.rel = "noopener";
-  const row = el("div", "row");
-  row.append(g.button, link);
-  g.box = el("div", "report hidden");
   const li = el("li");
-  li.append(head, row, g.box);
+  g.row = el("button", "game");
+  g.row.type = "button";
+  const info = el("div", "info");
+  info.append(el("div", "who", g.opp.username), el("div", "elo", "Elo " + g.opp.rating + ", vous " + g.rating));
+  g.status = el("div", "note");
+  info.append(g.status);
+  const end = el("div", "end");
+  end.append(el("div", "res " + g.result, RESULT[g.result]), el("div", "note", day(g)));
+  g.row.append(board(g.fen, g.color === "black", null, "Position finale"), info, end);
+  g.row.onclick = () => openGame(g);
+  li.append(g.row);
   $("games").append(li);
   all.push(g);
-  if(reports[g.id]){ showReport(g); openReport(g, false); }
+  refresh(g);
+  showStatus(g);
 }
+
+function showStatus(g){
+  const r = reports[g.id];
+  if(r) g.status.textContent = r.me ? "Précision " + Math.round(r.me.acc) + " %" : "Analysée";
+  else if(queue[0] === g && g.bar) g.status.replaceChildren(g.bar);
+  else g.status.textContent = queue.includes(g) ? "En attente" : g.failed ? "Analyse interrompue" : TYPES[g.type] || "";
+}
+
+// Recalcul depuis la courbe : les analyses enregistrées suivent toujours la formule actuelle
+function refresh(g){
+  const r = reports[g.id], first = g.color === "white" ? 0 : 1;
+  if(!r) return;
+  if(r.me) r.me.acc = accuracy(r.wins, first);
+  if(r.opp) r.opp.acc = accuracy(r.wins.map(x => 100 - x), 1 - first);
+}
+
+/* ---------- Onglets et navigation ---------- */
+let tab = "list", current = null, listScroll = 0;
+
+function show(){
+  ["list", "level", "train"].forEach(t => $(t).classList.toggle("hidden", t !== tab || (t === "list" && !!current)));
+  $("detail").classList.toggle("hidden", tab !== "list" || !current);
+  document.querySelectorAll("nav button").forEach(b => b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+}
+
+function openGame(g){
+  listScroll = scrollY;
+  current = g;
+  history.pushState({ game:true }, "");
+  showDetail();
+  show();
+  scrollTo(0, 0);
+}
+
+function closeGame(){
+  if(!current) return;
+  current = null;
+  show();
+  if(tab === "list") scrollTo(0, listScroll);
+}
+addEventListener("popstate", closeGame);
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  if(b.dataset.tab === "list" && tab === "list" && current){ history.back(); return; }
+  tab = b.dataset.tab;
+  if(tab === "level") showLevel();
+  show();
+  scrollTo(0, 0);
+});
 
 /* ---------- Analyse ---------- */
 function enqueue(games){
-  games.filter(g => !queue.includes(g) && !reports[g.id]).forEach(g => {
-    queue.push(g);
-    g.button.textContent = "Arrêter";
-    g.box.className = "report";
-    g.box.replaceChildren(el("p", "note", "En attente…"));
-  });
-  showLevel();
+  games.filter(g => !queue.includes(g) && !reports[g.id]).forEach(g => { g.failed = false; queue.push(g); showStatus(g); });
+  changed();
   work();
 }
 
 function unqueue(g){
   queue = queue.filter(x => x !== g);
-  g.button.textContent = "Analyser";
-  g.box.className = "report hidden";
-  showLevel();
+  showStatus(g);
+  changed();
+}
+
+function changed(){
+  const left = all.slice(0, 10).filter(g => !reports[g.id]);
+  $("batch").textContent = queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : "Analyser mes 10 dernières parties";
+  $("batch").className = "btn wide" + (queue.length ? "" : " primary") + (!queue.length && !left.length ? " hidden" : "");
+  if(current) showDetail();
+  if(tab === "level") showLevel();
 }
 
 async function work(){
@@ -281,159 +397,189 @@ async function work(){
   let lock = null;
   try{ lock = await navigator.wakeLock.request("screen"); }catch(e){}
   while(queue.length){
-    const g = queue[0], bar = el("progress");
-    bar.max = 1; bar.value = 0;
-    bar.setAttribute("aria-label", "Analyse en cours");
-    g.box.replaceChildren(el("p", "note", "Analyse en cours…"), bar);
+    const g = queue[0];
+    g.bar = el("progress");
+    g.bar.max = 1; g.bar.value = 0;
+    g.bar.setAttribute("aria-label", "Analyse en cours");
+    showStatus(g);
+    if(current === g) showDetail();
     try{
-      const a = await analyse(g.moves, x => { bar.value = x; }, () => queue[0] !== g);
+      const a = await analyse(g.moves, x => { g.bar.value = x; if(g.bar2) g.bar2.value = x; }, () => queue[0] !== g);
       if(!a || queue[0] !== g) continue;
       queue.shift();
       const other = g.color === "white" ? "black" : "white";
       reports[g.id] = { me:a[g.color], opp:a[other], wins:g.color === "white" ? a.wins : a.wins.map(x => 100 - x),
         key:a.key && { ...a.key, mine:a.key.color === g.color } };
       try{ localStorage.setItem(SAVE_KEY, JSON.stringify(reports)); }catch(e){}
-      showReport(g);
     }catch(e){
-      if(queue[0] === g){
-        queue.shift();
-        g.button.textContent = "Réessayer";
-        g.box.replaceChildren(el("p", "err", "L'analyse n'a pas abouti."));
-      }
+      if(queue[0] === g){ queue.shift(); g.failed = true; }
     }
-    showLevel();
+    showStatus(g);
+    changed();
   }
   closeEngine();
   if(lock) lock.release().catch(() => {});
   working = false;
 }
 
-const KINDS = [["best","Meilleur","#8bc34a"], ["exc","Excellent","#5fb8a5"], ["good","Bon","#7fa8d1"],
-  ["inac","Imprécision","#e8c547"], ["err","Erreur","#f29b4b"], ["miss","Coup manqué","#f0828f"], ["blun","Gaffe","#e5484d"]];
+/* ---------- Bilan d'une partie ---------- */
+const KINDS = [["best","Meilleur","#7ed957"], ["exc","Excellent","#5cc4a8"], ["good","Bon","#86b3e0"],
+  ["inac","Imprécision","#f2cf4e"], ["err","Erreur","#f7a34f"], ["miss","Coup manqué","#f59ab0"], ["blun","Gaffe","#f0604f"]];
+const PLAYED = "#f0604f", BETTER = "#3f8fe0";
 
 function curve(wins){
-  const NS = "http://www.w3.org/2000/svg", n = Math.max(1, wins.length - 1);
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("class", "curve");
-  svg.setAttribute("viewBox", "0 0 100 100");
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Évolution de votre position au fil de la partie");
-  const draw = (d, attrs) => {
-    const e = document.createElementNS(NS, "path");
-    e.setAttribute("d", d);
-    Object.entries(attrs).forEach(a => e.setAttribute(...a));
-    svg.append(e);
-  };
-  draw("M0 100" + wins.map((w, i) => "L" + (i * 100 / n).toFixed(2) + " " + (100 - w)).join("") + "L100 100Z", { fill:"#e9e6df" });
-  draw("M0 50H100", { stroke:"#d4af37", "stroke-width":"1.5", "vector-effect":"non-scaling-stroke" });
-  return svg;
+  const n = Math.max(1, wins.length - 1);
+  const s = svg("svg", { class:"curve", viewBox:"0 0 100 100", preserveAspectRatio:"none", role:"img", "aria-label":"Évolution de votre position au fil de la partie" });
+  s.append(svg("path", { d:"M0 100" + wins.map((w, i) => "L" + (i * 100 / n).toFixed(2) + " " + (100 - w)).join("") + "L100 100Z", fill:"var(--ivory)" }),
+    svg("path", { d:"M0 50H100", stroke:"var(--green)", "stroke-width":2, "vector-effect":"non-scaling-stroke" }));
+  return s;
 }
 
-function showReport(g){
-  const r = reports[g.id], parts = [];
-  // Recalcul depuis la courbe : les analyses enregistrées suivent toujours la formule actuelle
-  const first = g.color === "white" ? 0 : 1;
-  if(r.me) r.me.acc = accuracy(r.wins, first);
-  if(r.opp) r.opp.acc = accuracy(r.wins.map(x => 100 - x), 1 - first);
-  g.verdict = el("p");
-  parts.push(g.verdict);
-  parts.push(curve(r.wins), el("p", "note", "Plus la courbe est haute, meilleure est votre position."));
+function block(title, ...parts){
+  const b = el("div", "block");
+  b.append(el("h3", "", title), ...parts);
+  return b;
+}
+
+function showDetail(){
+  const g = current, r = reports[g.id], box = $("detail"), parts = [];
+  g.bar2 = null;
+  const back = el("button", "", "‹ Parties");
+  back.id = "back"; back.type = "button";
+  back.onclick = () => history.back();
+  const title = el("h2", "", RESULT[g.result] + " contre " + g.opp.username);
+  const sub = el("p", "note", new Date(g.end * 1000).toLocaleDateString("fr-FR", {day:"numeric", month:"long", year:"numeric"})
+    + ", " + plural(Math.ceil(g.moves.length / 2), "coup") + (g.reason ? ", " + g.reason : "")
+    + ". Vous aviez les " + (g.color === "white" ? "Blancs." : "Noirs."));
+  parts.push(back, title, sub);
+
+  const link = el("a", "btn", "Revoir sur Lichess");
+  link.href = lichessUrl(g.moves, g.color);
+  link.target = "_blank"; link.rel = "noopener";
+  const actions = el("div", "actions");
+
+  if(!r){
+    parts.push(board(g.fen, g.color === "black", null, "Position finale"));
+    const b = el("button", "btn" + (queue.includes(g) ? "" : " primary"), queue.includes(g) ? "Arrêter" : g.failed ? "Réessayer" : "Analyser");
+    b.type = "button";
+    b.onclick = () => queue.includes(g) ? unqueue(g) : enqueue([g]);
+    actions.append(b, link);
+    parts.push(actions);
+    if(queue.includes(g)){
+      parts.push(el("p", "note block", queue[0] === g ? "Analyse en cours…" : "En attente…"));
+      if(queue[0] === g){
+        g.bar2 = el("progress");
+        g.bar2.max = 1; g.bar2.value = g.bar ? g.bar.value : 0;
+        parts.push(g.bar2);
+      }
+    }else if(g.failed) parts.push(el("p", "note block", "L'analyse n'a pas abouti. Gardez l'appli ouverte pendant l'analyse."));
+    box.replaceChildren(...parts);
+    return;
+  }
+
+  // Deux joueurs : précision et classement estimé
+  const marks = ratings(g), duel = el("div", "duel");
+  [["me", g.name, r.me, marks[0]], ["", g.opp.username, r.opp, marks[1]]].forEach(([cls, name, x, mark]) => {
+    const d = el("div", cls);
+    d.append(el("p", "", name), el("div", "num", x ? x.acc.toLocaleString("fr-FR") : "–"), el("p", "note", "de précision"));
+    if(mark) d.append(el("p", "note", "Classement " + mark));
+    duel.append(d);
+  });
+  parts.push(duel);
+  if(marks[0]) parts.push(el("p", "note", "Classement de cette partie, estimé."));
+  parts.push(block(...verdict(g)));
+  parts.push(block("Le fil de la partie", curve(r.wins), el("p", "note", "Plus la courbe est haute, meilleure est votre position.")));
+
+  if(r.key){
+    const n = parseInt(r.key.move, 10), ply = (n - 1) * 2 + (r.key.move.includes("...") ? 1 : 0);
+    const p = positionAt(g.moves, ply, r.key.best), m = {};
+    if(p.best){ m[p.best.from] = BETTER; m[p.best.to] = BETTER; }
+    if(p.played){ m[p.played.from] = PLAYED; m[p.played.to] = PLAYED; }
+    const legend = el("p", "note");
+    [[PLAYED, "Joué : " + g.moves[ply]], [BETTER, "Meilleur : " + r.key.best]].forEach(([c, t]) => {
+      const k = el("span", "key"); k.style.background = c;
+      legend.append(k, el("span", "", t));
+    });
+    parts.push(block("Le tournant, au coup " + n,
+      el("p", "note", r.key.mine ? "C'était à vous de jouer." : "C'était à votre adversaire de jouer."),
+      board(p.fen, g.color === "black", m, "Position avant le coup décisif"), legend));
+  }else parts.push(block("Le tournant", el("p", "note", "Aucune erreur importante dans cette partie.")));
+
   const t = el("table"), thead = el("thead"), body = el("tbody"), headRow = el("tr");
-  ["", g.name, g.opp.username].forEach(c => headRow.append(el("th", "", c)));
+  ["", "Vous", "Adversaire"].forEach(c => headRow.append(el("th", "", c)));
   thead.append(headRow);
-  const line = (label, a, b, color) => {
-    const tr = el("tr"), td = el("td");
-    if(color){ const d = el("span", "dot"); d.style.background = color; td.append(d); }
-    td.append(label);
-    tr.append(td, el("td", "", a), el("td", "", b));
+  KINDS.forEach(([k, label, color]) => {
+    const tr = el("tr"), td = el("td"), dot = el("span", "dot");
+    dot.style.background = color;
+    td.append(dot, label);
+    tr.append(td, el("td", "", r.me ? r.me[k] : "–"), el("td", "", r.opp ? r.opp[k] : "–"));
     body.append(tr);
-    return tr;
-  };
-  const get = (x, k) => x ? x[k] : "–", pc = x => x ? x.acc.toLocaleString("fr-FR") : "–";
-  line("Précision", pc(r.me), pc(r.opp)).className = "strong";
-  KINDS.forEach(([k, label, color]) => line(label, get(r.me, k), get(r.opp, k), color));
-  g.ratingRow = line("Classement de la partie (estimé)", "–", "–");
-  g.ratingRow.className = "strong";
+  });
   t.append(thead, body);
-  parts.push(t);
-  if(r.key) parts.push(el("p", "", "Le tournant : " + r.key.move + (r.key.mine ? " (vous)" : " (adversaire)")
-    + (r.key.best ? ". Meilleur coup : " + r.key.best + "." : ".")));
-  else parts.push(el("p", "", "Aucune erreur importante dans cette partie."));
-  g.box.replaceChildren(...parts);
-  openReport(g, true);
+  parts.push(block("Qualité des coups", t));
+  link.classList.add("primary");
+  actions.append(link);
+  parts.push(actions);
+  box.replaceChildren(...parts);
 }
 
-function openReport(g, open){
-  g.box.className = open ? "report" : "report hidden";
-  g.button.textContent = open ? "Masquer" : "Voir l'analyse";
-}
-
-// Accueil : analyses repliées, retour en haut
-$("home").onclick = () => {
-  all.forEach(g => { if(reports[g.id]) openReport(g, false); });
-  scrollTo(0, 0);
-};
-addEventListener("scroll", () => $("home").classList.toggle("hidden", scrollY < 200), {passive:true});
-
-// Situe une partie par rapport à la précision habituelle du joueur, à cadence égale
 const usable = g => reports[g.id] && reports[g.id].me && reports[g.id].me.n >= 10;
 const mean = l => l.reduce((s, x) => s + x, 0) / l.length;
 
 // Classement de la partie : Elo du joueur, corrigé selon l'écart entre sa précision
 // et la précision courante à cette cadence (15 points d'Elo par point de précision)
-function showRating(g){
-  if(!usable(g)) return;
+function ratings(g){
+  if(!usable(g)) return [];
   const accs = all.filter(x => x !== g && x.type === g.type && usable(x) && reports[x.id].opp)
     .flatMap(x => [reports[x.id].me.acc, reports[x.id].opp.acc]);
   const ref = accs.length >= 8 ? mean(accs) : 78, r = reports[g.id];
-  const cells = g.ratingRow.children;
-  const rate = (elo, x) => x ? Math.max(100, round(elo + Math.max(-400, Math.min(400, 15 * (x.acc - ref))), 50)) : "–";
-  cells[1].textContent = rate(g.rating, r.me);
-  cells[2].textContent = rate(g.opp.rating, r.opp);
+  const rate = (elo, x) => x ? Math.max(100, round(elo + Math.max(-400, Math.min(400, 15 * (x.acc - ref))), 50)) : null;
+  return [rate(g.rating, r.me), rate(g.opp.rating, r.opp)];
 }
 
-function showVerdict(g){
-  if(!usable(g)){ g.verdict.className = "note"; g.verdict.textContent = "Partie trop courte pour être comparée aux autres."; return; }
+// Situe une partie par rapport à la précision habituelle du joueur, à cadence égale
+function verdict(g){
+  if(!usable(g)) return ["Partie courte", el("p", "note", "Trop peu de coups pour la comparer aux autres.")];
   const others = all.filter(x => x !== g && x.type === g.type && usable(x)).map(x => reports[x.id].me.acc);
-  if(others.length < 4){
-    g.verdict.className = "note";
-    g.verdict.textContent = "Analysez au moins 5 parties de cette cadence pour situer celle-ci.";
-    return;
-  }
+  if(others.length < 4) return ["Votre niveau habituel", el("p", "note", "Analysez au moins 5 parties de cette cadence pour situer celle-ci.")];
   const usual = mean(others), gap = reports[g.id].me.acc - usual;
-  g.verdict.className = "";
-  g.verdict.replaceChildren(
-    el("strong", "", gap >= 5 ? "Au-dessus de votre jeu habituel" : gap <= -5 ? "En dessous de votre jeu habituel" : "À votre niveau habituel"),
-    el("br"), el("span", "note", "Précision moyenne de vos autres parties : " + Math.round(usual) + " %."));
+  return [gap >= 5 ? "Au-dessus de votre jeu habituel" : gap <= -5 ? "En dessous de votre jeu habituel" : "À votre niveau habituel",
+    el("p", "note", "Précision moyenne de vos autres parties : " + Math.round(usual) + " %.")];
 }
 
-/* ---------- Niveau récent ---------- */
+/* ---------- Niveau ---------- */
+function spark(values){
+  const lo = Math.min(...values), span = Math.max(20, Math.max(...values) - lo), n = Math.max(1, values.length - 1);
+  const s = svg("svg", { class:"spark", viewBox:"0 0 100 100", preserveAspectRatio:"none", role:"img", "aria-label":"Classement de " + values[0] + " à " + values[values.length - 1] });
+  s.append(svg("path", { d:"M" + values.map((v, i) => (i * 100 / n).toFixed(1) + " " + (96 - (v - lo) * 92 / span).toFixed(1)).join("L"),
+    fill:"none", stroke:"var(--green)", "stroke-width":3, "stroke-linejoin":"round", "stroke-linecap":"round", "vector-effect":"non-scaling-stroke" }));
+  return s;
+}
+
 function showLevel(){
-  $("level").classList.toggle("hidden", !all.length);
   const box = $("results"), types = {};
   box.replaceChildren();
   all.forEach(g => { const l = types[g.type] ||= []; if(l.length < 20) l.push(g); });
   Object.entries(types).sort((a, b) => b[1].length - a[1].length).forEach(([type, l]) => {
-    if(l.length < 5) return;
-    const { elo, margin } = levelFromResults(l.map(g => ({ opp:g.opp.rating, score:{win:1, draw:.5, loss:0}[g.result] })));
-    const p = el("p", "", (TYPES[type] || type) + ", d'après vos résultats");
-    p.append(el("br"), el("span", "big", round(Math.max(100, elo - margin), 10) + " à " + round(elo + margin, 10)));
-    box.append(p, el("p", "note", "Sur " + l.length + " parties. Classement Chess.com après la dernière : " + l[0].rating + "."));
+    const p = el("div", "pace"), count = r => l.filter(g => g.result === r).length;
+    p.append(el("h3", "", TYPES[type] || type), el("div", "num", l[0].rating), el("p", "note", "Classement Chess.com après votre dernière partie"));
+    if(new Set(l.map(g => g.rating)).size > 1) p.append(spark(l.map(g => g.rating).reverse()));
+    if(l.length >= 5){
+      const { elo, margin } = levelFromResults(l.map(g => ({ opp:g.opp.rating, score:{win:1, draw:.5, loss:0}[g.result] })));
+      p.append(el("p", "", "Vos résultats récents valent entre " + round(Math.max(100, elo - margin), 10) + " et " + round(elo + margin, 10) + "."));
+    }
+    const split = el("div", "split"), w = count("win"), d = count("draw"), x = count("loss");
+    [[w, "var(--green)"], [d, "var(--muted)"], [x, "var(--loss)"]].forEach(([k, c]) => {
+      if(!k) return;
+      const i = el("span"); i.style.cssText = "flex:" + k + ";background:" + c; split.append(i);
+    });
+    p.append(split, el("p", "note", [w && plural(w, "victoire"), d && d + (d > 1 ? " nulles" : " nulle"), x && plural(x, "défaite")].filter(Boolean).join(", ")
+      + " sur " + (l.length > 1 ? "les " + l.length + " dernières parties." : "1 partie.")));
+    const done = l.filter(usable);
+    if(done.length >= 3) p.append(el("p", "note", "Précision moyenne : " + Math.round(mean(done.map(g => reports[g.id].me.acc))) + " % sur " + done.length + " parties analysées."));
+    box.append(p);
   });
-  if(!box.children.length) box.append(el("p", "note", "Il faut au moins 5 parties terminées d'une même cadence pour calculer un niveau."));
-
-  all.forEach(g => { if(g.verdict){ showVerdict(g); showRating(g); } });
-  const done = all.filter(usable);
-  $("quality").replaceChildren();
-  if(done.length >= 3){
-    const p = el("p", "", "Précision moyenne de vos coups");
-    p.append(el("br"), el("span", "big", Math.round(mean(done.map(g => reports[g.id].me.acc))) + " %"));
-    $("quality").append(p, el("p", "note", "Sur " + done.length + " parties analysées."));
-  }
-  const left = all.slice(0, 10).filter(g => !reports[g.id]);
-  $("batch").textContent = queue.length ? "Arrêter (" + plural(queue.length, "partie") + " à analyser)" : "Analyser mes 10 dernières parties";
-  $("batch").classList.toggle("hidden", !queue.length && !left.length);
+  if(!all.length) box.append(el("p", "note", "Votre niveau s'affichera dès que vos parties seront chargées."));
 }
 
 $("batch").onclick = () => queue.length ? [...queue].forEach(unqueue) : enqueue(all.slice(0, 10));
@@ -452,7 +598,8 @@ async function showMore(user, id){
     batch.forEach(addGame);
     shown += batch.length;
     message(shown ? "" : "Aucune partie terminée trouvée.");
-    showLevel();
+    changed();
+    if(tab === "level") showLevel();
   }catch(e){
     if(id === run) fail(e);
   }
@@ -464,7 +611,7 @@ async function showMore(user, id){
 function fail(e){
   message(e.status === 404 ? "Ce pseudo n'existe pas sur Chess.com."
     : e.status === 429 ? "Trop de demandes. Réessayez dans une minute."
-    : "Chess.com ne répond pas. Vérifiez la connexion, puis touchez Actualiser.", true);
+    : "Chess.com ne répond pas. Vérifiez la connexion et réessayez.", true);
 }
 
 async function start(){
@@ -473,7 +620,10 @@ async function start(){
   try{ localStorage.setItem(USER_KEY, $("user").value.trim()); }catch(e){}
   const id = ++run;
   archives = []; waiting = []; shown = 0; all = []; queue = [];
-  $("level").classList.add("hidden");
+  if(current) history.back();
+  $("account").textContent = $("user").value.trim();
+  $("batch").classList.add("hidden");
+  $("results").replaceChildren();
   $("games").textContent = "";
   $("more").classList.add("hidden");
   message("Chargement des parties…");
@@ -489,11 +639,41 @@ async function start(){
   $("more").onclick = () => showMore(user, id);
 }
 
-$("form").onsubmit = e => { e.preventDefault(); $("user").blur(); start(); };
+$("form").onsubmit = e => { e.preventDefault(); $("user").blur(); toggleForm(false); start(); };
+
+function toggleForm(open){
+  $("form").classList.toggle("hidden", !open);
+  $("account").setAttribute("aria-expanded", open);
+  if(open) $("user").focus();
+}
+$("account").onclick = () => toggleForm($("form").classList.contains("hidden"));
+
+document.querySelectorAll(".links a").forEach(a => {
+  if(!("here" in a.dataset)){ a.target = "_blank"; a.rel = "noopener"; }
+  const s = svg("svg", { viewBox:"0 0 10 16", "aria-hidden":"true" });
+  s.append(svg("path", { d:"M2 2l6 6-6 6" }));
+  a.append(s);
+});
+
+// L'iPhone garde l'ancienne page en mémoire : on propose la nouvelle dès qu'elle existe
+async function checkVersion(){
+  try{
+    const text = await (await fetch(location.pathname + "?t=" + Date.now(), { cache:"no-store" })).text();
+    const last = +(text.match(/name="version" content="(\d+)"/) || [])[1];
+    if(last > +document.querySelector("meta[name=version]").content){
+      $("update").classList.remove("hidden");
+      $("update").onclick = () => location.replace(location.pathname + "?v=" + last);
+    }
+  }catch(e){}
+}
+checkVersion();
+document.addEventListener("visibilitychange", () => { if(!document.hidden) checkVersion(); });
 
 let saved = "";
 try{ saved = localStorage.getItem(USER_KEY) || ""; }catch(e){}
 $("user").value = saved || "Luis_C_X";
+if(history.state && history.state.game) history.replaceState(null, "");
+show();
 start();
 </script>
 

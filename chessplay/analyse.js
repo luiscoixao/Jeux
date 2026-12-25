@@ -89,6 +89,15 @@ export function score(evals, sans, bests){
     black: side.black.n ? { ...side.black, acc:accuracy(flipped, 1) } : null };
 }
 
+// Position avant le demi-coup ply (0 = départ), avec les cases du coup joué et du meilleur coup
+export function positionAt(sans, ply, best){
+  const game = new Chess();
+  for(let i = 0; i < ply; i++) game.move(sans[i]);
+  const fen = game.fen();
+  const squares = san => { try{ const m = san && new Chess(fen).move(san); return m ? { from:m.from, to:m.to } : null; }catch(e){ return null; } };
+  return { fen, played:squares(sans[ply]), best:squares(best) };
+}
+
 export async function analyse(sans, onProgress, stopped){
   const game = new Chess(), uci = [], evals = [], bests = [];
   await openEngine();
