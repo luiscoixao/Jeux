@@ -78,7 +78,10 @@ tr.strong td{ font-size:19px; border-top:1px solid #555; border-bottom:1px solid
 tr.strong td:first-child{ font-size:15px; }
 .curve{ display:block; width:100%; height:80px; background:#242424; }
 progress{ width:100%; height:8px; accent-color:var(--accent); }
-#level h2{ margin:0 0 8px; font-size:16px; }
+#level h2, #train h2{ margin:0 0 8px; font-size:16px; }
+#train p{ margin:0; }
+#train h3{ margin:14px 0 8px; font-size:14px; font-weight:400; color:var(--muted); }
+#train .btn + .btn{ margin-top:8px; }
 #level p{ margin:0 0 10px; }
 #level .note{ margin-bottom:12px; }
 .side{ flex:none; width:22px; height:22px; border-radius:50%; border:2px solid #999; }
@@ -115,6 +118,20 @@ progress{ width:100%; height:8px; accent-color:var(--accent); }
     <div id="results"></div>
     <div id="quality"></div>
     <button class="btn wide" id="batch" type="button">Analyser mes 10 dernières parties</button>
+  </section>
+
+  <section class="panel" id="train">
+    <h2>Travailler mes faiblesses</h2>
+    <p class="note">Exercices gratuits sur Lichess. Environ 10 minutes par jour.</p>
+    <h3>Saisir les cadeaux</h3>
+    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/hangingPiece">Pièces non protégées</a>
+    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/mateIn2">Mat en 2 coups</a>
+    <h3>Prendre son temps</h3>
+    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/defensiveMove">Trouver le coup défensif</a>
+    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/middlegame">Milieu de partie</a>
+    <h3>Protéger son roi</h3>
+    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/exposedKing">Roi exposé</a>
+    <a class="btn wide" target="_blank" rel="noopener" href="https://lichess.org/training/opening">Ouverture</a>
   </section>
 
   <ul id="games"></ul>
