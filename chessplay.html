@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="7" />
+<meta name="version" content="8" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -49,6 +49,8 @@ input{ flex:1; min-width:0; min-height:46px; border:0; border-radius:10px; backg
 #message.err{ color:var(--loss); }
 #message:empty{ display:none; }
 #update{ margin-bottom:14px; }
+#scan{ min-height:56px; font-size:18px; gap:10px; margin-bottom:10px; }
+#scan svg{ width:26px; height:26px; fill:currentColor; }
 .note{ font-size:14px; color:var(--muted); }
 
 /* Parties */
@@ -148,6 +150,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
   <p id="message" role="status"></p>
 
   <section id="list">
+    <a class="btn primary wide" id="scan" href="chessscan.html?de=chessplay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.600 2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.400L15 4zm3 4.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zm0 2a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z"/></svg>Partir d'une image</a>
     <button class="btn wide hidden" id="batch" type="button"></button>
     <ul id="games"></ul>
     <button class="btn wide hidden" id="more" type="button">Parties plus anciennes</button>
@@ -172,9 +175,6 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
     <div class="block"><h3>Protéger son roi</h3><div class="links">
       <a href="https://lichess.org/training/exposedKing"><span><b>Roi exposé</b><span class="note">Ce que coûte un roi sans abri</span></span></a>
       <a href="https://lichess.org/training/opening"><span><b>Ouverture</b><span class="note">Bien sortir ses pièces</span></span></a>
-    </div></div>
-    <div class="block"><h3>Autre outil</h3><div class="links">
-      <a href="chessscan.html?de=chessplay" data-here><span><b>Partir d'une image</b><span class="note">Lire la position sur une capture</span></span></a>
     </div></div>
     <p class="note block">Les parties sont analysées sur votre appareil par Stockfish, un <a href="https://github.com/nmrugg/stockfish.js">logiciel libre (GPLv3)</a>.</p>
   </section>
@@ -386,7 +386,7 @@ function unqueue(g){
 function changed(){
   const left = all.slice(0, 10).filter(g => !reports[g.id]);
   $("batch").textContent = queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : "Analyser mes 10 dernières parties";
-  $("batch").className = "btn wide" + (queue.length ? "" : " primary") + (!queue.length && !left.length ? " hidden" : "");
+  $("batch").className = "btn wide" + (!queue.length && !left.length ? " hidden" : "");
   if(current) showDetail();
   if(tab === "level") showLevel();
 }
@@ -649,7 +649,7 @@ function toggleForm(open){
 $("account").onclick = () => toggleForm($("form").classList.contains("hidden"));
 
 document.querySelectorAll(".links a").forEach(a => {
-  if(!("here" in a.dataset)){ a.target = "_blank"; a.rel = "noopener"; }
+  a.target = "_blank"; a.rel = "noopener";
   const s = svg("svg", { viewBox:"0 0 10 16", "aria-hidden":"true" });
   s.append(svg("path", { d:"M2 2l6 6-6 6" }));
   a.append(s);
