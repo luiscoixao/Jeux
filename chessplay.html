@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="9" />
+<meta name="version" content="10" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -195,12 +195,12 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
   </section>
 
   <section id="train" class="hidden">
-    <p class="note">Exercices gratuits sur Lichess, choisis d'après vos parties de décembre. Dix minutes par jour suffisent.</p>
+    <p class="note">Exercices gratuits sur Lichess, choisis d'après vos parties par correspondance de décembre. Dix minutes par jour suffisent.</p>
     <div class="block"><h3>Saisir les cadeaux</h3><div class="links">
       <a href="https://lichess.org/training/hangingPiece"><span><b>Pièces non protégées</b><span class="note">Repérer ce qui est à prendre</span></span></a>
       <a href="https://lichess.org/training/mateIn2"><span><b>Mat en 2 coups</b><span class="note">Conclure quand le roi est exposé</span></span></a>
     </div></div>
-    <div class="block"><h3>Prendre son temps</h3><div class="links">
+    <div class="block"><h3>Voir les menaces</h3><div class="links">
       <a href="https://lichess.org/training/defensiveMove"><span><b>Coup défensif</b><span class="note">Voir la menace avant de jouer</span></span></a>
       <a href="https://lichess.org/training/middlegame"><span><b>Milieu de partie</b><span class="note">Entre le 11e et le 20e coup</span></span></a>
     </div></div>
@@ -281,7 +281,7 @@ function timeClass(g){
 const TYPES = { daily:"Par correspondance", rapid:"Rapide", blitz:"Blitz", bullet:"Bullet" };
 
 function readGame(g, user){
-  if(g.rules !== "chess" || !g.pgn || !g.end_time || /^\[SetUp "1"\]/m.test(g.pgn)) return null;
+  if(timeClass(g) !== "daily" || g.rules !== "chess" || !g.pgn || !g.end_time || /^\[SetUp "1"\]/m.test(g.pgn)) return null;
   const color = g.white.username.toLowerCase() === user ? "white" : "black";
   const me = g[color], opp = g[color === "white" ? "black" : "white"];
   const moves = movesFromPgn(g.pgn);
@@ -357,7 +357,7 @@ function showStatus(g){
   const r = reports[g.id];
   if(r) g.status.textContent = r.me ? "Précision " + Math.round(r.me.acc) + " %" : "Analysée";
   else if(queue[0] === g && g.bar) g.status.replaceChildren(g.bar);
-  else g.status.textContent = queue.includes(g) ? "En attente" : g.failed ? "Analyse interrompue" : TYPES[g.type] || "";
+  else g.status.textContent = queue.includes(g) ? "En attente" : g.failed ? "Analyse interrompue" : "Pas encore analysée";
 }
 
 // Recalcul depuis la courbe : les analyses enregistrées suivent toujours la formule actuelle
@@ -698,7 +698,7 @@ async function showMore(user, id){
     const batch = waiting.splice(0, PAGE);
     batch.forEach(addGame);
     shown += batch.length;
-    message(shown ? "" : "Aucune partie terminée trouvée.");
+    message(shown ? "" : "Aucune partie par correspondance terminée.");
     changed();
     if(tab === "level") showLevel();
   }catch(e){
