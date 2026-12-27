@@ -30,13 +30,18 @@ export function closeEngine(){
 
 // Évaluation en centipions du point de vue des Blancs, bornée à ±1000
 async function evaluate(uci, whiteToMove){
-  let cp = 0;
+  let cp = 0, mate = 0, line = [];
   const best = await send(["position startpos" + (uci.length ? " moves " + uci.join(" ") : ""), "go nodes " + NODES], "bestmove", l => {
     const m = l.match(/ score (cp|mate) (-?\d+)(?! (?:upper|lower)bound)/);
-    if(m) cp = m[1] === "cp" ? +m[2] : (+m[2] > 0 ? 1000 : -1000);
+    if(m){
+      mate = m[1] === "mate" ? Math.sign(m[2]) : 0;
+      cp = mate ? 1000 * mate : +m[2];
+      const pv = l.match(/ pv (.+)$/);
+      if(pv) line = pv[1].split(" ");
+    }
   });
   cp = Math.max(-1000, Math.min(1000, cp));
-  return { cp: whiteToMove ? cp : -cp, best: best.split(" ")[1] };
+  return { cp: whiteToMove ? cp : -cp, mate, line, best: best.split(" ")[1] };
 }
 
 // Formules de précision inspirées de celles de Lichess
@@ -99,18 +104,23 @@ export function positionAt(sans, ply, best){
 }
 
 export async function analyse(sans, onProgress, stopped){
-  const game = new Chess(), uci = [], evals = [], bests = [];
+  const game = new Chess(), uci = [], evals = [], bests = [], mates = [], lines = [];
   await openEngine();
   await send(["ucinewgame", "isready"], "readyok");
   for(let i = 0; i <= sans.length; i++){
     if(stopped()) return null;
-    if(game.isCheckmate()) evals.push(game.turn() === "w" ? -1000 : 1000);
+    bests.push(null);
+    lines.push([]);
+    mates.push(0);          // 1 : le camp au trait a un mat forcé ; -1 : il le subit
+    if(game.isCheckmate()){ evals.push(game.turn() === "w" ? -1000 : 1000); mates[i] = -1; }
     else if(game.isStalemate() || game.isInsufficientMaterial()) evals.push(0);
     else{
       const r = await evaluate(uci, game.turn() === "w");
       evals.push(r.cp);
       const m = r.best.match(/^(..)(..)(.?)$/);
-      if(m && i < sans.length) bests.push(new Chess(game.fen()).move({ from:m[1], to:m[2], promotion:m[3] || undefined }).san);
+      mates[i] = r.mate;
+      lines[i] = r.line;
+      if(m) bests[i] = (new Chess(game.fen()).move({ from:m[1], to:m[2], promotion:m[3] || undefined }).san);
     }
     if(i < sans.length){
       const mv = game.move(sans[i]);
@@ -118,7 +128,65 @@ export async function analyse(sans, onProgress, stopped){
     }
     onProgress(i / sans.length);
   }
-  return score(evals, sans, bests);
+  return { ...score(evals, sans, bests), faults:findFaults(sans, evals.map(winPct), bests, mates, lines) };
+}
+
+/* ---------- Nature des erreurs ---------- */
+const VALUE = { p:1, n:3, b:3, r:5, q:9, k:0 };
+
+// Gain de matériel d'un coup : pièce prise, moins la sienne si la case est défendue
+function gain(fen, san){
+  const g = new Chess(fen), m = g.move(san);
+  if(!m.captured) return 0;
+  const recapture = g.moves({ verbose:true }).some(x => x.to === m.to);
+  return VALUE[m.captured] - (recapture ? VALUE[m.piece] : 0);
+}
+
+// Le coup attaque deux pièces de valeur à la fois, sans pouvoir être pris
+function isFork(fen, san){
+  const g = new Chess(fen), m = g.move(san), foe = g.turn();
+  if(g.moves({ verbose:true }).some(x => x.to === m.to)) return false;
+  let n = 0;
+  for(const row of g.board()) for(const p of row)
+    if(p && p.color === foe && (p.type === "k" || VALUE[p.type] > VALUE[m.piece]
+      || (VALUE[p.type] >= 3 && !g.isAttacked(p.square, foe))) && g.attackers(p.square, m.color).includes(m.to)) n++;
+  return n >= 2;
+}
+
+// Matériel gagné ou perdu par le camp color en suivant la ligne du moteur jusqu'à une position calme
+function swing(fen, line, color){
+  const g = new Chess(fen);
+  let sum = 0;
+  for(let i = 0; i < line.length; i++){
+    const [, from, to, promotion] = line[i].match(/^(..)(..)(.?)$/);
+    if(i >= 4 && !g.get(to)) break;      // au-delà de 4 demi-coups, on ne suit que les prises
+    let m;
+    try{ m = g.move({ from, to, promotion:promotion || undefined }); }catch(e){ break; }
+    const v = (m.captured ? VALUE[m.captured] : 0) + (m.promotion ? VALUE[m.promotion] - 1 : 0);
+    sum += m.color === color ? v : -v;
+  }
+  return sum;
+}
+
+// Une erreur coûte au moins 10 points de chances de gain. Une seule cause par erreur, la plus parlante.
+function findFaults(sans, wins, bests, mates, lines){
+  const game = new Chess(), list = [];
+  sans.forEach((san, i) => {
+    const fen = game.fen(), sign = i % 2 ? -1 : 1, loss = sign * (wins[i] - wins[i + 1]);
+    const m = game.move(san), after = game.fen(), best = bests[i], reply = bests[i + 1];
+    if(loss < 10 || !best || best.replace(/[+#]/g, "") === san) return;
+    const kept = m.captured ? VALUE[m.captured] : 0;
+    const pieces = fen.split(" ")[0].replace(/[^nbrqNBRQ]/g, "").length;
+    const why = mates[i] === 1 ? "mate"
+      : mates[i + 1] === 1 ? "king"
+      : reply && gain(after, reply) - kept >= 2 ? "hang"
+      : gain(fen, best) >= 1 && gain(fen, best) > gain(fen, san) ? "gift"
+      : reply && isFork(after, reply) ? "fork"
+      : kept + swing(after, lines[i + 1] || [], m.color) <= -2 || swing(fen, lines[i], m.color) - kept - swing(after, lines[i + 1] || [], m.color) >= 2 ? "tactic"
+      : i < 20 ? "opening" : pieces <= 6 ? "endgame" : "plan";
+    list.push({ ply:i, best, loss:Math.round(loss), why, piece:m.piece });
+  });
+  return list;
 }
 
 // Niveau d'après les résultats : Elo pour lequel le score attendu égale le score obtenu.

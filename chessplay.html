@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="10" />
+<meta name="version" content="11" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -116,7 +116,20 @@ tr:last-child td{ border-bottom:0; }
 .split{ display:flex; height:10px; border-radius:5px; overflow:hidden; gap:2px; margin:14px 0 6px; }
 
 /* Exercices */
-#train .note + .block{ margin-top:18px; }
+#train h2{ font-size:24px; line-height:1.2; font-weight:800; }
+#train .btn.wide{ margin-top:14px; }
+#train h2 + .note{ margin-top:4px; }
+.fault{ background:var(--panel); border-radius:16px; padding:16px; margin-top:14px; }
+.fault .top{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.fault .num{ font-size:34px; line-height:1; font-weight:800; color:var(--loss); }
+.fault > p{ margin-top:6px; }
+.fault .links{ background:var(--raised); border-radius:12px; margin-top:14px; }
+.fault .links a{ min-height:52px; }
+.fault .board{ width:100%; border-radius:6px; margin:12px 0; }
+.fault .actions{ margin-top:12px; }
+.fault .actions .btn{ padding:0 10px; }
+.fault .btn{ background:var(--raised); }
+.fault .btn.primary{ background:var(--green); }
 .links{ background:var(--panel); border-radius:16px; overflow:hidden; margin-top:10px; }
 .links a{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:62px; padding:10px 16px; text-decoration:none; }
 .links a + a{ border-top:1px solid var(--line); }
@@ -195,7 +208,8 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
   </section>
 
   <section id="train" class="hidden">
-    <p class="note">Exercices gratuits sur Lichess, choisis d'après vos parties par correspondance de décembre. Dix minutes par jour suffisent.</p>
+    <div id="faults"></div>
+    <div class="block"><h2>Tous les exercices</h2></div>
     <div class="block"><h3>Saisir les cadeaux</h3><div class="links">
       <a href="https://lichess.org/training/hangingPiece"><span><b>Pièces non protégées</b><span class="note">Repérer ce qui est à prendre</span></span></a>
       <a href="https://lichess.org/training/mateIn2"><span><b>Mat en 2 coups</b><span class="note">Conclure quand le roi est exposé</span></span></a>
@@ -215,11 +229,11 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 <nav aria-label="Rubriques"><div>
   <button type="button" data-tab="list"><svg viewBox="0 0 24 24"><path d="M5 3h7v9H3V5a2 2 0 0 1 2-2zm7 9h9v7a2 2 0 0 1-2 2h-7z"/><path d="M14 3h5a2 2 0 0 1 2 2v5h-7zM3 14h7v7H5a2 2 0 0 1-2-2z" opacity=".45"/></svg>Parties</button>
   <button type="button" data-tab="level"><svg viewBox="0 0 24 24"><path d="M4 13h4v8H4zM10 8h4v13h-4zM16 3h4v18h-4z"/></svg>Niveau</button>
-  <button type="button" data-tab="train"><svg viewBox="0 0 45 45"><use href="#N"/></svg>Exercices</button>
+  <button type="button" data-tab="train"><svg viewBox="0 0 45 45"><use href="#N"/></svg>Progresser</button>
 </div></nav>
 
 <script type="module">
-import { accuracy, analyse, closeEngine, levelFromResults, positionAt } from "./chessplay/analyse.js?v=7";
+import { accuracy, analyse, closeEngine, levelFromResults, positionAt } from "./chessplay/analyse.js?v=13";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -355,7 +369,9 @@ function addGame(g){
 
 function showStatus(g){
   const r = reports[g.id];
-  if(r) g.status.textContent = r.me ? "Précision " + Math.round(r.me.acc) + " %" : "Analysée";
+  if(queue[0] === g && g.bar) g.status.replaceChildren(g.bar);
+  else if(queue.includes(g)) g.status.textContent = "En attente";
+  else if(r) g.status.textContent = r.me ? "Précision " + Math.round(r.me.acc) + " %" : "Analysée";
   else if(queue[0] === g && g.bar) g.status.replaceChildren(g.bar);
   else g.status.textContent = queue.includes(g) ? "En attente" : g.failed ? "Analyse interrompue" : "Pas encore analysée";
 }
@@ -400,6 +416,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   if(b.dataset.tab === "list" && tab === "list" && (current || scanOpen)){ history.back(); return; }
   tab = b.dataset.tab;
   if(tab === "level") showLevel();
+  if(tab === "train") showFaults();
   show();
   scrollTo(0, 0);
 });
@@ -473,7 +490,7 @@ $("adjust").onclick = () => {
 
 /* ---------- Analyse ---------- */
 function enqueue(games){
-  games.filter(g => !queue.includes(g) && !reports[g.id]).forEach(g => { g.failed = false; queue.push(g); showStatus(g); });
+  games.filter(g => !queue.includes(g) && !complete(g)).forEach(g => { g.failed = false; queue.push(g); showStatus(g); });
   changed();
   work();
 }
@@ -484,8 +501,12 @@ function unqueue(g){
   changed();
 }
 
+// Les analyses faites avant la recherche des difficultés sont à refaire
+const complete = g => reports[g.id] && reports[g.id].faults;
+
 function changed(){
-  const left = all.slice(0, 10).filter(g => !reports[g.id]);
+  if(tab === "train") showFaults();
+  const left = all.slice(0, 10).filter(g => !complete(g));
   $("batch").textContent = queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : "Analyser mes 10 dernières parties";
   $("batch").className = "btn wide" + (!queue.length && !left.length ? " hidden" : "");
   if(current) showDetail();
@@ -509,7 +530,7 @@ async function work(){
       if(!a || queue[0] !== g) continue;
       queue.shift();
       const other = g.color === "white" ? "black" : "white";
-      reports[g.id] = { me:a[g.color], opp:a[other], wins:g.color === "white" ? a.wins : a.wins.map(x => 100 - x),
+      reports[g.id] = { faults:a.faults.filter(f => f.ply % 2 === (g.color === "white" ? 0 : 1)), me:a[g.color], opp:a[other], wins:g.color === "white" ? a.wins : a.wins.map(x => 100 - x),
         key:a.key && { ...a.key, mine:a.key.color === g.color } };
       try{ localStorage.setItem(SAVE_KEY, JSON.stringify(reports)); }catch(e){}
     }catch(e){
@@ -683,6 +704,123 @@ function showLevel(){
   if(!all.length) box.append(el("p", "note", "Votre niveau s'affichera dès que vos parties seront chargées."));
 }
 
+/* ---------- Mes difficultés ---------- */
+const PUZZLES = "https://lichess.org/training/";
+const CAUSES = {
+  hang:{ title:"Pièces laissées en prise", advice:"Avant d'envoyer un coup, regardez chacune de vos pièces : est-elle attaquée ? Est-elle défendue ?",
+    links:[["hangingPiece","Pièces non protégées"], ["defensiveMove","Coup défensif"]] },
+  gift:{ title:"Cadeaux non saisis", advice:"Après chaque coup adverse, cherchez d'abord ce que vous pouvez prendre gratuitement, même un simple pion.",
+    links:[["hangingPiece","Pièces non protégées"], ["advantage","Prendre l'avantage"]] },
+  mate:{ title:"Mats manqués", advice:"Quand le roi adverse est à découvert, examinez tous vos échecs avant de jouer autre chose.",
+    links:[["mateIn2","Mat en 2 coups"], ["mateIn3","Mat en 3 coups"]] },
+  king:{ title:"Roi en danger", advice:"Demandez-vous à chaque coup : mon adversaire a-t-il un échec, et où ira mon roi ?",
+    links:[["exposedKing","Roi exposé"], ["kingsideAttack","Attaque à l'aile roi"]] },
+  fork:{ title:"Fourchettes subies", advice:"Repérez les cases d'où une pièce adverse attaquerait deux des vôtres, surtout un cavalier.",
+    links:[["fork","Fourchettes"], ["defensiveMove","Coup défensif"]] },
+  tactic:{ title:"Combinaisons non vues", advice:"Suivez les échecs, les prises et les menaces des deux camps jusqu'à ce que plus rien ne soit à prendre.",
+    links:[["short","Problèmes en 2 coups"], ["fork","Fourchettes"]] },
+  opening:{ title:"Ouverture imprécise", advice:"Sortez cavaliers et fous, roquez, et évitez de rejouer la même pièce avant le 10e coup.",
+    links:[["opening","Ouverture"], ["discoveredAttack","Attaque à la découverte"]] },
+  plan:{ title:"Milieu de partie", advice:"Comparez toujours deux coups avant de choisir, et cherchez la meilleure réponse adverse à chacun.",
+    links:[["middlegame","Milieu de partie"], ["defensiveMove","Coup défensif"]] },
+  endgame:{ title:"Fins de partie", advice:"Activez votre roi et calculez la course des pions jusqu'au bout.",
+    links:[["endgame","Finales"], ["pawnEndgame","Finales de pions"]] }
+};
+const GENERAL = ["opening", "plan", "endgame"];
+const opened = {};   // positions affichées par difficulté : { n, answer }
+
+function chevron(a){
+  const s = svg("svg", { viewBox:"0 0 10 16", "aria-hidden":"true" });
+  s.append(svg("path", { d:"M2 2l6 6-6 6" }));
+  a.append(s);
+}
+
+function showFaults(){
+  const box = $("faults"), games = all.slice(0, 20).filter(complete), parts = [el("h2", "", "Mes difficultés")];
+  const left = all.slice(0, 10).filter(g => !complete(g));
+  const list = games.flatMap(g => reports[g.id].faults.map(f => ({ ...f, g })));
+  if(games.length) parts.push(el("p", "note", "D'après " + (games.length > 1 ? "vos " + games.length + " dernières parties analysées" : "1 partie analysée") + " par correspondance."));
+  else parts.push(el("p", "note", "Analysez vos dernières parties : vos erreurs seront classées par type, avec les exercices pour les corriger. Comptez quelques minutes et gardez l'appli ouverte."));
+  if(queue.length || left.length){
+    const b = el("button", "btn wide" + (queue.length ? "" : " primary"), queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : games.length ? "Ajouter mes parties récentes" : "Analyser mes 10 dernières parties");
+    b.type = "button";
+    b.onclick = () => $("batch").click();
+    parts.push(b);
+  }
+
+  // Couleur : on ne compare que si chaque camp a assez de parties
+  const by = c => games.filter(g => g.color === c), rate = l => 100 * l.reduce((s, g) => s + reports[g.id].faults.length, 0) / l.reduce((s, g) => s + reports[g.id].me.n, 0);
+  const w = by("white"), b = by("black");
+  if(w.length >= 3 && b.length >= 3){
+    const lost = l => l.filter(g => g.result === "loss").length, rw = rate(w), rb = rate(b);
+    const p = el("p", "block", "Avec les Blancs : " + Math.round(rw) + " erreurs pour 100 coups, " + plural(lost(w), "défaite") + " sur " + w.length + ". Avec les Noirs : "
+      + Math.round(rb) + ", " + plural(lost(b), "défaite") + " sur " + b.length + ".");
+    parts.push(p);
+  }
+
+  const groups = Object.keys(CAUSES).map(k => [k, list.filter(f => f.why === k).sort((x, y) => y.loss - x.loss)]).filter(x => x[1].length)
+    // Les causes précises d'abord : les générales ne servent qu'à compléter
+    .sort((x, y) => GENERAL.includes(x[0]) - GENERAL.includes(y[0]) || y[1].reduce((s, f) => s + f.loss, 0) - x[1].reduce((s, f) => s + f.loss, 0));
+  groups.slice(0, 3).forEach(([k, faults]) => parts.push(faultCard(k, faults)));
+  if(games.length && !list.length) parts.push(el("p", "block", "Aucune erreur importante dans ces parties. Bravo."));
+  box.replaceChildren(...parts);
+}
+
+function faultCard(k, faults){
+  const c = CAUSES[k], card = el("div", "fault"), top = el("div", "top"), n = new Set(faults.map(f => f.g.id)).size;
+  top.append(el("h3", "", c.title), el("span", "num", faults.length));
+  card.append(top, el("p", "note", plural(faults.length, "erreur") + " dans " + plural(n, "partie")), el("p", "", c.advice));
+  const links = el("div", "links");
+  c.links.forEach(([theme, label]) => {
+    const a = el("a"), s = el("span");
+    s.append(el("b", "", label));
+    a.href = PUZZLES + theme; a.target = "_blank"; a.rel = "noopener";
+    a.append(s); chevron(a); links.append(a);
+  });
+  card.append(links);
+
+  const state = opened[k];
+  if(!state){
+    const go = el("button", "btn wide", "Rejouer mes positions");
+    go.type = "button";
+    go.onclick = () => { opened[k] = { n:0, answer:false }; showFaults(); };
+    card.append(go);
+    return card;
+  }
+  const f = faults[state.n %= faults.length], g = f.g, p = positionAt(g.moves, f.ply, f.best), m = {};
+  if(state.answer){
+    if(p.best){ m[p.best.from] = BETTER; m[p.best.to] = BETTER; }
+    if(p.played){ m[p.played.from] = PLAYED; m[p.played.to] = PLAYED; }
+  }
+  card.append(el("p", "", "Contre " + g.opp.username + ", coup " + (Math.floor(f.ply / 2) + 1) + ". Vous avez les " + (g.color === "white" ? "Blancs" : "Noirs") + " : que jouez-vous ?"),
+    board(p.fen, g.color === "black", m, "Position à résoudre"));
+  if(state.answer){
+    const legend = el("p", "note");
+    [[PLAYED, "Joué : " + g.moves[f.ply]], [BETTER, "Meilleur : " + f.best]].forEach(([color, t]) => {
+      const i = el("span", "key"); i.style.background = color;
+      legend.append(i, el("span", "", t));
+    });
+    card.append(legend);
+  }
+  const row = el("div", "actions"), next = el("button", "btn", faults.length > 1 ? "Suivante" : "Fermer");
+  next.type = "button";
+  next.onclick = () => { opened[k] = faults.length > 1 ? { n:state.n + 1, answer:false } : null; showFaults(); };
+  if(state.answer){
+    const a = el("a", "btn primary", "Lichess");
+    a.href = "https://lichess.org/analysis/standard/" + p.fen.replace(/ /g, "_") + "?color=" + g.color;
+    a.target = "_blank"; a.rel = "noopener";
+    row.append(a);
+  }else{
+    const a = el("button", "btn primary", "Voir la réponse");
+    a.type = "button";
+    a.onclick = () => { state.answer = true; showFaults(); };
+    row.append(a);
+  }
+  row.append(next);
+  card.append(row);
+  return card;
+}
+
 $("batch").onclick = () => queue.length ? [...queue].forEach(unqueue) : enqueue(all.slice(0, 10));
 
 async function showMore(user, id){
@@ -751,9 +889,7 @@ $("account").onclick = () => toggleForm($("form").classList.contains("hidden"));
 
 document.querySelectorAll(".links a").forEach(a => {
   a.target = "_blank"; a.rel = "noopener";
-  const s = svg("svg", { viewBox:"0 0 10 16", "aria-hidden":"true" });
-  s.append(svg("path", { d:"M2 2l6 6-6 6" }));
-  a.append(s);
+  chevron(a);
 });
 
 // L'iPhone garde l'ancienne page en mémoire : on propose la nouvelle dès qu'elle existe
