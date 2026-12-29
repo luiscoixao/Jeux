@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="11" />
+<meta name="version" content="12" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -64,6 +64,7 @@ input{ flex:1; min-width:0; min-height:46px; border:0; border-radius:10px; backg
 .who{ font-family:var(--round); font-size:17px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .elo{ font-size:14px; color:var(--muted); }
 .end{ flex:none; text-align:right; }
+.mine{ font-family:var(--round); font-size:32px; line-height:1.05; font-weight:800; }
 .res{ font-family:var(--round); font-weight:700; }
 .res.win{ color:var(--green); } .res.loss{ color:var(--loss); } .res.draw{ color:var(--muted); }
 progress{ appearance:none; -webkit-appearance:none; display:block; width:100%; height:6px; border:0; border-radius:3px; overflow:hidden; background:var(--raised); margin-top:6px; }
@@ -353,11 +354,13 @@ function addGame(g){
   g.row = el("button", "game");
   g.row.type = "button";
   const info = el("div", "info");
-  info.append(el("div", "who", g.opp.username), el("div", "elo", "Elo " + g.opp.rating + ", vous " + g.rating));
+  info.append(el("div", "who", g.opp.username), el("div", "elo", "Elo " + g.opp.rating));
   g.status = el("div", "note");
   info.append(g.status);
   const end = el("div", "end");
-  end.append(el("div", "res " + g.result, RESULT[g.result]), el("div", "note", day(g)));
+  const mine = el("div", "mine", g.rating);
+  mine.setAttribute("aria-label", "Votre Elo : " + g.rating);
+  end.append(mine, el("div", "res " + g.result, RESULT[g.result]), el("div", "note", day(g)));
   g.row.append(board(g.fen, g.color === "black", null, "Position finale"), info, end);
   g.row.onclick = () => openGame(g);
   li.append(g.row);
