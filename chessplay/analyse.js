@@ -103,6 +103,23 @@ export function positionAt(sans, ply, best){
   return { fen, played:squares(sans[ply]), best:squares(best) };
 }
 
+// Coups permis dans une position : [{ from, to }]
+export const legalMoves = fen => new Chess(fen).moves({ verbose:true }).map(m => ({ from:m.from, to:m.to }));
+
+// Un coup en toutes lettres : « la dame prend la tour en h8 »
+const NAMES = { p:["le", "pion"], n:["le", "cavalier"], b:["le", "fou"], r:["la", "tour"], q:["la", "dame"], k:["le", "roi"] };
+export function describe(fen, san){
+  let m;
+  const g = new Chess(fen);
+  try{ m = g.move(san); }catch(e){ return san; }
+  const name = t => NAMES[t].join(" ");
+  let text = m.san.startsWith("O-O-O") ? "grand roque" : m.san.startsWith("O-O") ? "petit roque"
+    : m.captured ? name(m.piece) + " de " + m.from + " prend " + name(m.captured) + " en " + m.to
+    : name(m.piece) + " va de " + m.from + " en " + m.to;
+  if(m.promotion) text += " et devient une " + NAMES[m.promotion][1];
+  return text + (g.isCheckmate() ? ", échec et mat" : g.isCheck() ? ", avec échec" : "");
+}
+
 export async function analyse(sans, onProgress, stopped){
   const game = new Chess(), uci = [], evals = [], bests = [], mates = [], lines = [];
   await openEngine();
