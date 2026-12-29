@@ -120,6 +120,23 @@ export function describe(fen, san){
   return text + (g.isCheckmate() ? ", échec et mat" : g.isCheck() ? ", avec échec" : "");
 }
 
+// Ce coup vaut-il (presque) le meilleur ? Évite de refuser un autre bon coup
+export async function asGood(sans, ply, move, best){
+  await openEngine();
+  const score = async m => {
+    const g = new Chess();
+    for(let i = 0; i < ply; i++) g.move(sans[i]);
+    const white = g.turn() === "w", uci = g.history({ verbose:true }).map(h => h.from + h.to + (h.promotion || ""));
+    const d = g.move(m);
+    uci.push(d.from + d.to + (d.promotion || ""));
+    if(g.isCheckmate()) return 100;
+    if(g.isDraw()) return 50;
+    const w = winPct((await evaluate(uci, !white)).cp);
+    return white ? w : 100 - w;
+  };
+  return await score(best) - await score({ ...move, promotion:"q" }) < 5;
+}
+
 export async function analyse(sans, onProgress, stopped){
   const game = new Chess(), uci = [], evals = [], bests = [], mates = [], lines = [];
   await openEngine();

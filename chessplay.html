@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="14" />
+<meta name="version" content="15" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -112,10 +112,7 @@ tr:last-child td{ border-bottom:0; }
 
 .coord{ font:700 .2px var(--round); fill:#26241f; opacity:.75; }
 .move{ margin-top:8px !important; }
-.bravo{ font-family:var(--round); font-size:20px; font-weight:800; color:var(--green); }
-.ask{ font-weight:600; margin-top:14px !important; }
-.say{ min-height:26px; }
-#detail .key, .fault .key{ margin-right:8px; }
+#detail .key, .quiz .key{ margin-right:8px; }
 
 /* Niveau */
 .pace{ background:var(--panel); border-radius:16px; padding:16px; margin-bottom:14px; }
@@ -127,35 +124,23 @@ tr:last-child td{ border-bottom:0; }
 #train h2{ font-size:24px; line-height:1.2; font-weight:800; }
 #train .btn.wide{ margin-top:14px; }
 #train h2 + .note{ margin-top:4px; }
-.goal{ background:var(--ivory); color:var(--felt); border-radius:16px; padding:16px; margin-top:16px; }
-.goal .num{ font-size:44px; line-height:1.1; font-weight:800; margin:6px 0 2px; }
-.goal .note{ color:#4d5f52; }
-.steps{ list-style:none; margin:10px 0 0; padding:0; background:var(--panel); border-radius:16px; overflow:hidden; }
-.steps li{ display:flex; align-items:stretch; }
-.steps li + li{ border-top:1px solid var(--line); }
-.steps label{ flex:none; display:flex; align-items:center; padding:0 4px 0 14px; min-width:48px; }
-.steps input{ appearance:none; -webkit-appearance:none; flex:none; width:26px; min-width:26px; height:26px; min-height:26px; margin:0; padding:0; border-radius:50%; background:none; border:2px solid var(--muted); cursor:pointer; }
-.steps input:checked{ border-color:var(--green); background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310240f' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/20px no-repeat; }
-.steps .go{ flex:1; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:66px; padding:10px 16px 10px 10px; text-align:left; text-decoration:none; font-family:inherit; }
-.steps .go:active{ background:var(--raised); }
-.steps b{ display:block; font-family:var(--round); font-size:17px; }
-.steps svg{ flex:none; width:10px; height:16px; stroke:var(--muted); fill:none; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+.quiz .board{ width:100%; border-radius:6px; margin:10px 0; }
+.quiz .bar{ display:flex; align-items:center; gap:7px; min-height:32px; margin-top:12px; }
+.quiz .bar i{ flex:1; height:8px; border-radius:4px; background:var(--raised); }
+.quiz .bar i.ok{ background:var(--green); } .quiz .bar i.ko{ background:var(--loss); } .quiz .bar i.now{ background:var(--ivory); }
+.quiz h2{ margin-top:8px; }
+.quiz .choice{ justify-content:flex-start; gap:12px; text-align:left; min-height:56px; margin-top:10px !important; padding:8px 16px; font-size:16px; font-weight:600; }
+.quiz .choice i{ flex:none; width:16px; height:16px; border-radius:50%; }
+.verdict{ font-family:var(--round); font-size:20px; font-weight:800; min-height:28px; }
+.verdict.ok{ color:var(--green); } .verdict.ko{ color:var(--loss); }
+.done{ background:var(--ivory); color:var(--felt); border-radius:16px; padding:20px 16px; margin-top:14px; text-align:center; }
+.done .num{ font-size:56px; line-height:1.05; font-weight:800; }
+.done .note{ color:#4d5f52; }
 .bars{ margin-top:12px; }
 .bars div{ display:grid; grid-template-columns:44% 1fr 30px; align-items:center; gap:10px; min-height:34px; }
 .bars i{ display:block; height:12px; border-radius:6px; background:var(--muted); min-width:4px; }
 .bars .worst i{ background:var(--loss); }
 .bars b{ font-family:var(--round); text-align:right; }
-.fault{ background:var(--panel); border-radius:16px; padding:16px; margin-top:14px; }
-.fault .top{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
-.fault .num{ font-size:34px; line-height:1; font-weight:800; color:var(--loss); }
-.fault > p{ margin-top:6px; }
-.fault .links{ background:var(--raised); border-radius:12px; margin-top:14px; }
-.fault .links a{ min-height:52px; }
-.fault .board{ width:100%; border-radius:6px; margin:12px 0; }
-.fault .actions{ margin-top:12px; }
-.fault .actions .btn{ padding:0 10px; }
-.fault .btn{ background:var(--raised); }
-.fault .btn.primary{ background:var(--green); }
 .links{ background:var(--panel); border-radius:16px; overflow:hidden; margin-top:10px; }
 .links a{ display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:62px; padding:10px 16px; text-decoration:none; }
 .links a + a{ border-top:1px solid var(--line); }
@@ -235,19 +220,6 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 
   <section id="train" class="hidden">
     <div id="faults"></div>
-    <div class="block"><h2>Tous les exercices</h2></div>
-    <div class="block"><h3>Saisir les cadeaux</h3><div class="links">
-      <a href="https://lichess.org/training/hangingPiece"><span><b>Pièces non protégées</b><span class="note">Repérer ce qui est à prendre</span></span></a>
-      <a href="https://lichess.org/training/mateIn2"><span><b>Mat en 2 coups</b><span class="note">Conclure quand le roi est exposé</span></span></a>
-    </div></div>
-    <div class="block"><h3>Voir les menaces</h3><div class="links">
-      <a href="https://lichess.org/training/defensiveMove"><span><b>Coup défensif</b><span class="note">Voir la menace avant de jouer</span></span></a>
-      <a href="https://lichess.org/training/middlegame"><span><b>Milieu de partie</b><span class="note">Entre le 11e et le 20e coup</span></span></a>
-    </div></div>
-    <div class="block"><h3>Protéger son roi</h3><div class="links">
-      <a href="https://lichess.org/training/exposedKing"><span><b>Roi exposé</b><span class="note">Ce que coûte un roi sans abri</span></span></a>
-      <a href="https://lichess.org/training/opening"><span><b>Ouverture</b><span class="note">Bien sortir ses pièces</span></span></a>
-    </div></div>
     <p class="note block">Les parties sont analysées sur votre appareil par Stockfish, un <a href="https://github.com/nmrugg/stockfish.js">logiciel libre (GPLv3)</a>.</p>
   </section>
 </main>
@@ -259,7 +231,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, analyse, closeEngine, describe, legalMoves, levelFromResults, positionAt } from "./chessplay/analyse.js?v=14";
+import { accuracy, analyse, asGood, closeEngine, describe, legalMoves, levelFromResults, positionAt } from "./chessplay/analyse.js?v=15";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -766,129 +738,217 @@ function showLevel(){
     if(done.length >= 3) p.append(el("p", "note", "Précision moyenne : " + Math.round(mean(done.map(g => reports[g.id].me.acc))) + " % sur " + done.length + " parties analysées."));
     box.append(p);
   });
+  const m = mistakes();
+  if(m.games.length >= 5 && m.list.length) box.append(profile(m.games, m.list));
   if(!all.length) box.append(el("p", "note", "Votre niveau s'affichera dès que vos parties seront chargées."));
 }
 
 /* ---------- Mes difficultés ---------- */
 const PUZZLES = "https://lichess.org/training/";
 const CAUSES = {
-  hang:{ title:"Pièces laissées en prise", advice:"Avant d'envoyer un coup, regardez chacune de vos pièces : est-elle attaquée ? Est-elle défendue ?",
+  hang:{ title:"Pièces laissées en prise",
     links:[["hangingPiece","Pièces non protégées"], ["defensiveMove","Coup défensif"]] },
-  gift:{ title:"Cadeaux non saisis", advice:"Après chaque coup adverse, cherchez d'abord ce que vous pouvez prendre gratuitement, même un simple pion.",
+  gift:{ title:"Cadeaux non saisis",
     links:[["hangingPiece","Pièces non protégées"], ["advantage","Prendre l'avantage"]] },
-  mate:{ title:"Mats manqués", advice:"Quand le roi adverse est à découvert, examinez tous vos échecs avant de jouer autre chose.",
+  mate:{ title:"Mats manqués",
     links:[["mateIn2","Mat en 2 coups"], ["mateIn3","Mat en 3 coups"]] },
-  king:{ title:"Roi en danger", advice:"Demandez-vous à chaque coup : mon adversaire a-t-il un échec, et où ira mon roi ?",
+  king:{ title:"Roi en danger",
     links:[["exposedKing","Roi exposé"], ["kingsideAttack","Attaque à l'aile roi"]] },
-  fork:{ title:"Fourchettes subies", advice:"Repérez les cases d'où une pièce adverse attaquerait deux des vôtres, surtout un cavalier.",
+  fork:{ title:"Fourchettes subies",
     links:[["fork","Fourchettes"], ["defensiveMove","Coup défensif"]] },
-  tactic:{ title:"Combinaisons non vues", advice:"Suivez les échecs, les prises et les menaces des deux camps jusqu'à ce que plus rien ne soit à prendre.",
+  tactic:{ title:"Combinaisons non vues",
     links:[["short","Problèmes en 2 coups"], ["fork","Fourchettes"]] },
-  opening:{ title:"Ouverture imprécise", advice:"Sortez cavaliers et fous, roquez, et évitez de rejouer la même pièce avant le 10e coup.",
+  opening:{ title:"Ouverture imprécise",
     links:[["opening","Ouverture"], ["discoveredAttack","Attaque à la découverte"]] },
-  plan:{ title:"Milieu de partie", advice:"Comparez toujours deux coups avant de choisir, et cherchez la meilleure réponse adverse à chacun.",
+  plan:{ title:"Milieu de partie",
     links:[["middlegame","Milieu de partie"], ["defensiveMove","Coup défensif"]] },
-  endgame:{ title:"Fins de partie", advice:"Activez votre roi et calculez la course des pions jusqu'au bout.",
+  endgame:{ title:"Fins de partie",
     links:[["endgame","Finales"], ["pawnEndgame","Finales de pions"]] }
 };
 const GENERAL = ["opening", "plan", "endgame"];
-const opened = {};   // positions affichées par difficulté : { n, answer }
-
 function chevron(a){
   const s = svg("svg", { viewBox:"0 0 10 16", "aria-hidden":"true" });
   s.append(svg("path", { d:"M2 2l6 6-6 6" }));
   a.append(s);
 }
 
-const monday = () => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
-const PLAN_KEY = "chessplay.programme";
-const ten = x => Math.round(x * 10);   // moyenne par partie, ramenée à 10 parties
-const winBefore = f => reports[f.g.id].wins[f.ply];
+/* ---------- Séance du jour ---------- */
+// Révision espacée : une position réussie revient dans 1, 3, 7, 16 puis 35 jours ; ratée, dès le lendemain
+const GAPS = [1, 3, 7, 16, 35], SIZE = 5, REV_KEY = "chessplay.revision", DAY_KEY = "chessplay.seance";
+const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+const read = (k, or) => { try{ return JSON.parse(localStorage.getItem(k)) || or; }catch(e){ return or; } };
+const write = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+let session = null, turn = null;   // turn : état de la position affichée
+
+function mistakes(){
+  const games = all.slice(0, 20).filter(complete);
+  const list = games.flatMap(g => reports[g.id].faults.map(f => ({ ...f, g, id:g.id + "|" + f.ply })));
+  const groups = Object.keys(CAUSES).map(k => [k, list.filter(f => f.why === k).sort((x, y) => y.loss - x.loss)]).filter(x => x[1].length)
+    // Les causes précises d'abord : les générales ne servent qu'à compléter
+    .sort((x, y) => GENERAL.includes(x[0]) - GENERAL.includes(y[0]) || y[1].reduce((s, f) => s + f.loss, 0) - x[1].reduce((s, f) => s + f.loss, 0));
+  return { games, list, groups };
+}
+
+function pick(list, groups, skip){
+  const rev = read(REV_KEY, {}), t = today(), ok = f => !skip.includes(f.id);
+  const due = list.filter(f => ok(f) && rev[f.id] && rev[f.id].due <= t).sort((x, y) => rev[x.id].due - rev[y.id].due);
+  const fresh = [], piles = groups.map(x => ({ general:GENERAL.includes(x[0]), l:x[1].filter(f => ok(f) && !rev[f.id]) }));
+  // Un peu de chaque difficulté, à tour de rôle
+  for(const general of [false, true]) for(let i = 0; i < 20; i++) piles.filter(p => p.general === general && p.l[i]).forEach(p => fresh.push(p.l[i]));
+  return [...due, ...fresh].slice(0, SIZE).map(f => f.id);
+}
+
+function newSession(list, groups, more){
+  const used = more && session ? session.used : [];
+  const ids = pick(list, groups, used);
+  session = { day:today(), user:$("user").value.trim().toLowerCase(), ids, used:[...used, ...ids], size:ids.length, n:0, marks:[] };
+  turn = null;
+  write(DAY_KEY, session);
+}
 
 function showFaults(){
-  const box = $("faults"), games = all.slice(0, 20).filter(complete), parts = [el("h2", "", "Mon entraînement")];
-  const left = all.slice(0, 20).filter(g => !complete(g));
-  const list = games.flatMap(g => reports[g.id].faults.map(f => ({ ...f, g })));
-  if(games.length) parts.push(el("p", "note", "D'après " + (games.length > 1 ? "vos " + games.length + " dernières parties analysées" : "1 partie analysée") + " par correspondance."));
-  else parts.push(el("p", "note", "Analysez vos dernières parties pour obtenir vos points faibles, un objectif et un programme de la semaine. Comptez quelques minutes et gardez l'appli ouverte."));
+  const box = $("faults"), { list, groups } = mistakes(), parts = [], left = all.slice(0, 20).filter(g => !complete(g));
   if(queue.length || left.length){
-    const b = el("button", "btn wide" + (queue.length ? "" : " primary"), queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : games.length ? "Analyser " + (left.length > 1 ? "les " + left.length + " parties manquantes" : "la partie manquante") : "Analyser mes " + left.length + " dernières parties");
+    const b = el("button", "btn wide" + (queue.length || list.length ? "" : " primary"), queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : "Analyser " + plural(left.length, "partie"));
     b.type = "button";
     b.onclick = () => queue.length ? [...queue].forEach(unqueue) : enqueue(all.slice(0, 20));
     parts.push(b);
   }
-  const groups = Object.keys(CAUSES).map(k => [k, list.filter(f => f.why === k).sort((x, y) => y.loss - x.loss)]).filter(x => x[1].length)
-    // Les causes précises d'abord : les générales ne servent qu'à compléter
-    .sort((x, y) => GENERAL.includes(x[0]) - GENERAL.includes(y[0]) || y[1].reduce((s, f) => s + f.loss, 0) - x[1].reduce((s, f) => s + f.loss, 0));
+  if(!list.length){
+    if(!queue.length) parts.unshift(el("h2", "", "Séance du jour"), el("p", "note", "Vos erreurs deviennent vos exercices."));
+    box.replaceChildren(...parts);
+    return;
+  }
+  const user = $("user").value.trim().toLowerCase(), find = id => list.find(f => f.id === id);
+  session ||= read(DAY_KEY, null);
+  if(!session || session.day !== today() || session.user !== user) newSession(list, groups);
+  if(session.ids.some(id => !find(id))){   // parties sorties des 20 dernières
+    session.marks = session.marks.filter((m, i) => find(session.ids[i]));
+    session.size = session.ids.slice(0, session.size).filter(find).length;
+    session.n = session.ids.slice(0, session.n).filter(find).length;
+    session.ids = session.ids.filter(find);
+  }
+  const f = find(session.ids[session.n]);
+  parts.unshift(f ? quiz(f) : summary(list, groups));
 
-  if(games.length >= 5 && groups.length){
-    parts.push(...program(games, groups, list), profile(games, list));
-  }else if(games.length) parts.push(el("p", "note block", "Il faut 5 parties analysées pour établir votre programme."));
-  if(groups.length) parts.push(block("Mes difficultés"));
-  groups.slice(0, 3).forEach(([k, faults]) => parts.push(faultCard(k, faults)));
-  if(games.length && !list.length) parts.push(el("p", "block", "Aucune erreur importante dans ces parties. Bravo."));
+  const links = el("div", "links");
+  const row = (title, note, href) => {
+    const a = el("a"), t = el("span");
+    t.append(el("b", "", title), el("span", "note", note));
+    a.href = href; a.target = "_blank"; a.rel = "noopener";
+    a.append(t); chevron(a); links.append(a);
+  };
+  const themes = [];
+  groups.slice(0, 3).forEach(([k, l]) => {
+    const [theme, label] = CAUSES[k].links.find(x => !themes.includes(x[0])) || CAUSES[k].links[0];
+    themes.push(theme);
+    row(CAUSES[k].title, plural(l.length, "erreur") + ". Exercice : " + label.toLowerCase(), PUZZLES + theme);
+  });
+  const lead = list.filter(x => reports[x.g.id].wins[x.ply] >= 75).sort((x, y) => y.loss - x.loss)[0];
+  if(lead) row("Gagner une position gagnée", "Contre l'ordinateur, vous avez les " + (lead.g.color === "white" ? "Blancs" : "Noirs"), "https://lichess.org/?fen=" + positionAt(lead.g.moves, lead.ply).fen.replace(/ /g, "_") + "#ai");
+  parts.push(block("Sur Lichess", links));
   box.replaceChildren(...parts);
 }
 
-// Objectif et séances : fixés pour la semaine, pour ne pas changer à chaque nouvelle partie
-function program(games, groups, list){
-  let plan = null;
-  try{ plan = JSON.parse(localStorage.getItem(PLAN_KEY)); }catch(e){}
-  const user = $("user").value.trim().toLowerCase(), per = (k, l) => l.length ? list.filter(f => f.why === k && l.includes(f.g)).length / l.length : 0;
-  const save = () => { try{ localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); }catch(e){} };
-  if(!plan || plan.week !== monday() || plan.user !== user){
-    const first = groups[0][0], start = per(first, games);
-    plan = { week:monday(), user, first, second:(groups[1] || groups[0])[0], start, goal:Math.max(1, Math.round(start * 6)), done:[] };
-    if(!queue.length) save();
+function summary(list, groups){
+  const rev = read(REV_KEY, {}), known = list.filter(f => rev[f.id] && rev[f.id].box >= 3).length, d = el("div", "done");
+  const first = session.marks.slice(0, session.size);
+  d.append(el("h3", "", "Séance terminée"), el("div", "num", first.filter(Boolean).length + "/" + first.length), el("p", "note", known + (known > 1 ? " positions acquises sur " : " position acquise sur ") + list.length));
+  const wrap = el("div", "quiz"), more = pick(list, groups, session.used).length;
+  wrap.append(d);
+  if(more){
+    const b = el("button", "btn wide primary", "Encore " + plural(more, "position"));
+    b.type = "button";
+    b.onclick = () => { newSession(list, groups, true); showFaults(); };
+    wrap.append(b);
   }
-  const a = CAUSES[plan.first], b = CAUSES[plan.second], recent = games.slice(0, 10), older = games.slice(10);
-  const goal = el("div", "goal");
-  goal.append(el("h3", "", "Objectif de la semaine"), el("div", "num", plan.goal + " au maximum"),
-    el("p", "", a.title + " sur 10 parties. Vous partez de " + ten(plan.start) + "."),
-    el("p", "note", a.advice));
-  if(older.length >= 5){
-    const now = per(plan.first, recent), before = per(plan.first, older);
-    goal.append(el("p", "note", "Vos 10 dernières parties : " + ten(now) + ". Avant, vous étiez à " + ten(before) + " pour 10 parties."
-      + (now < before - .15 ? " Vous progressez." : now > before + .15 ? " C'est donc bien la priorité." : " C'est stable.")));
+  return wrap;
+}
+
+function quiz(f){
+  const g = f.g, black = g.color === "black", p = positionAt(g.moves, f.ply, f.best), key = session.n + f.id;
+  // Une position sur deux : choisir entre deux coups. Une position ratée se rejoue sur l'échiquier.
+  if(!turn || turn.key !== key) turn = { key, choice:session.n % 2 === 1 && session.n < session.size, swap:f.ply % 4 > 1, missed:false };
+  const box = el("div", "quiz"), bar = el("div", "bar"), t = turn;
+  session.ids.forEach((_, i) => bar.append(el("i", i < session.n ? (session.marks[i] ? "ok" : "ko") : i === session.n ? "now" : "")));
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", "Position " + (session.n + 1) + " sur " + session.ids.length);
+  const missed = () => { t.missed = true; };
+  const end = ok => { t.over = true; t.ok = ok; t.sel = null; };
+  const A = "#2f7fe0", B = "#f2a81d", two = t.swap ? [[p.played, A, g.moves[f.ply]], [p.best, B, f.best]] : [[p.best, A, f.best], [p.played, B, g.moves[f.ply]]];
+  const moves = t.over || t.choice ? [] : legalMoves(p.fen);
+
+  box.append(bar, el("h2", "", t.over ? "Contre " + g.opp.username : t.choice ? "Quel est le bon coup ?" : (black ? "Les Noirs" : "Les Blancs") + " jouent"));
+  box.append(board(p.fen, black, t.sel ? { [t.sel]:"#f2cf4e" } : null, "Position à résoudre", {
+    coords:true,
+    arrows:t.over ? arrowsOf(p) : t.choice ? two.map(([m, color]) => ({ ...m, color })) : [],
+    dots:t.sel ? moves.filter(m => m.from === t.sel).map(m => m.to) : [],
+    onSquare:t.over || t.choice || t.wait ? null : async sq => {
+      if(!t.sel || !moves.some(m => m.from === t.sel && m.to === sq)){
+        t.sel = moves.some(m => m.from === sq) ? sq : null;
+        t.say = "";
+        showFaults();
+        return;
+      }
+      const m = { from:t.sel, to:sq }, same = x => x && x.from === m.from && x.to === m.to;
+      t.sel = null;
+      let ok = same(p.best);
+      if(!ok && !same(p.played) && !queue.length && !working){
+        t.wait = true; t.say = "…"; showFaults();
+        try{ ok = t.other = await asGood(g.moves, f.ply, m, f.best); }catch(e){}
+        t.wait = false;
+      }
+      if(ok) end(!t.missed);
+      else if(t.missed) end(false);
+      else{ missed(); t.say = "Non. Encore un essai."; }
+      showFaults();
+    }
+  }));
+
+  if(t.over){
+    const say = el("p", "verdict " + (t.ok ? "ok" : "ko"), t.ok ? (t.other ? "Bon coup aussi !" : "Bravo !") : "À revoir");
+    say.setAttribute("role", "status");
+    const reply = g.moves[f.ply + 1];
+    const line = (color, text) => { const x = el("p", "move"), k = el("span", "key"); k.style.background = color; x.append(k, text); box.append(x); };
+    box.append(say);
+    line(BETTER, "Il fallait : " + describe(p.fen, f.best) + ".");
+    line(PLAYED, "Vous aviez joué : " + describe(p.fen, g.moves[f.ply]) + (reply ? ". Puis " + describe(positionAt(g.moves, f.ply + 1).fen, reply) : "") + ".");
+    const next = el("button", "btn wide primary", session.n + 1 < session.ids.length || !t.ok ? "Suivante" : "Terminer");
+    next.type = "button";
+    next.onclick = () => {
+      const rev = read(REV_KEY, {}), old = rev[f.id] || { box:-1 }, repeat = session.n >= session.size;
+      if(!repeat){
+        const b = t.ok ? Math.min(old.box + 1, GAPS.length - 1) : 0;
+        rev[f.id] = { box:b, due:today() + (t.ok ? GAPS[b] : 1) };
+        write(REV_KEY, rev);
+      }
+      session.marks[session.n] = t.ok;
+      if(!t.ok && !repeat && session.ids.filter(x => x === f.id).length < 2) session.ids.push(f.id);
+      session.n++;
+      write(DAY_KEY, session);
+      showFaults();
+      scrollTo(0, 0);
+    };
+    box.append(next);
+  }else if(t.choice){
+    two.forEach(([, color, san], i) => {
+      const b = el("button", "btn wide choice"), dot = el("i");
+      dot.style.background = color;
+      b.type = "button";
+      const text = describe(p.fen, san);
+      b.append(dot, text[0].toUpperCase() + text.slice(1));
+      b.onclick = () => { end(san === f.best); showFaults(); };
+      box.append(b);
+    });
+  }else{
+    const say = el("p", "verdict" + (t.missed ? " ko" : ""), t.say || "");
+    say.setAttribute("role", "status");
+    const b = el("button", "btn wide", "Voir la réponse");
+    b.type = "button";
+    b.onclick = () => { end(false); showFaults(); };
+    box.append(say, b);
   }
-
-  const steps = [];
-  const puzzle = (links, text) => {     // un thème n'est proposé qu'une fois
-    const l = links.find(([theme]) => !steps.some(s => s[2] === PUZZLES + theme));
-    if(l) steps.push([l[1], text, PUZZLES + l[0]]);
-  };
-  puzzle(a.links, "10 problèmes, sans chronomètre");
-  steps.push(["Mes propres erreurs", "Trouvez la réponse avant de la regarder", () => {
-    const k = groups.some(x => x[0] === plan.first) ? plan.first : groups[0][0];
-    opened[k] ||= { n:0, answer:false };
-    showFaults();
-    const card = document.querySelector('.fault[data-k="' + k + '"] .board') || document.querySelector(".fault");
-    if(card) card.scrollIntoView({ block:"center" });
-  }]);
-  puzzle(b.links, "10 problèmes, sans chronomètre");
-  const lead = list.filter(f => winBefore(f) >= 75).sort((x, y) => y.loss - x.loss)[0];
-  if(lead) steps.push(["Conclure une partie gagnante", "Votre position contre " + lead.g.opp.username + ", face à l'ordinateur",
-    "https://lichess.org/?fen=" + positionAt(lead.g.moves, lead.ply).fen.replace(/ /g, "_") + "#ai"]);
-  const loss = games.find(g => g.result === "loss");
-  if(loss) steps.push(["Revoir ma dernière défaite", "Contre " + loss.opp.username + " : où a-t-elle basculé ?", () => { tab = "list"; openGame(loss); }]);
-  puzzle([...a.links, ...(groups[2] ? CAUSES[groups[2][0]].links : [])], "Pour finir la semaine");
-
-  const ol = el("ul", "steps");
-  steps.forEach(([title, text, go], i) => {
-    const li = el("li"), label = el("label"), box = el("input"), link = el(typeof go === "string" ? "a" : "button", "go"), span = el("span");
-    box.type = "checkbox"; box.checked = plan.done.includes(title);
-    box.setAttribute("aria-label", "Séance faite : " + title);
-    box.onchange = () => { plan.done = plan.done.filter(x => x !== title).concat(box.checked ? title : []); save(); count(); };
-    label.append(box);
-    span.append(el("b", "", title), el("span", "note", text));
-    if(typeof go === "string"){ link.href = go; link.target = "_blank"; link.rel = "noopener"; }
-    else{ link.type = "button"; link.onclick = go; }
-    link.append(span); chevron(link);
-    li.append(label, link); ol.append(li);
-  });
-  const sum = el("p", "note"), count = () => { const n = ol.querySelectorAll(":checked").length; sum.textContent = n === steps.length ? "Semaine terminée, bravo." : "Une séance de 10 à 15 minutes par jour. " + n + " sur " + steps.length + (n > 1 ? " faites." : " faite."); };
-  count();
-  return [goal, block("Mes séances", sum, ol)];
+  return box;
 }
 
 // Où les erreurs arrivent : pour 100 coups joués
@@ -916,73 +976,6 @@ function profile(games, list){
   return out;
 }
 
-function faultCard(k, faults){
-  const c = CAUSES[k], card = el("div", "fault"), top = el("div", "top"), n = new Set(faults.map(f => f.g.id)).size;
-  card.dataset.k = k;
-  top.append(el("h3", "", c.title), el("span", "num", faults.length));
-  card.append(top, el("p", "note", plural(faults.length, "erreur") + " dans " + plural(n, "partie")), el("p", "", c.advice));
-  const links = el("div", "links");
-  c.links.forEach(([theme, label]) => {
-    const a = el("a"), s = el("span");
-    s.append(el("b", "", label));
-    a.href = PUZZLES + theme; a.target = "_blank"; a.rel = "noopener";
-    a.append(s); chevron(a); links.append(a);
-  });
-  card.append(links);
-
-  const state = opened[k];
-  if(!state){
-    const go = el("button", "btn wide", "Rejouer mes positions");
-    go.type = "button";
-    go.onclick = () => { opened[k] = { n:0, answer:false }; showFaults(); };
-    card.append(go);
-    return card;
-  }
-  const f = faults[state.n %= faults.length], g = f.g, p = positionAt(g.moves, f.ply, f.best), black = g.color === "black";
-  const reveal = state.answer || state.found;
-  card.append(el("p", "ask", "Contre " + g.opp.username + ", coup " + (Math.floor(f.ply / 2) + 1) + ". Vous avez les " + (black ? "Noirs" : "Blancs") + ", en bas."));
-  if(!reveal) card.append(el("p", "", "À vous de jouer : touchez votre pièce, puis la case où elle doit aller."));
-  const moves = reveal ? [] : legalMoves(p.fen);
-  card.append(board(p.fen, black, state.sel ? { [state.sel]:"#f2cf4e" } : null, "Position à résoudre", {
-    coords:true,
-    arrows:reveal ? arrowsOf(p) : [],
-    dots:state.sel ? moves.filter(m => m.from === state.sel).map(m => m.to) : [],
-    onSquare:reveal ? null : sq => {
-      if(state.sel && moves.some(m => m.from === state.sel && m.to === sq)){
-        const is = x => x && x.from === state.sel && x.to === sq;
-        state.found = is(p.best);
-        state.say = is(p.played) ? "C'est le coup joué dans la partie, et c'était l'erreur. Cherchez autre chose." : "Ce n'est pas le meilleur coup. Essayez encore.";
-        state.sel = null;
-      }else{
-        state.sel = moves.some(m => m.from === sq) ? sq : null;
-        state.say = "";
-      }
-      showFaults();
-    }
-  }));
-  const say = el("div", "say");
-  say.setAttribute("role", "status");
-  if(reveal) say.append(...solution(g, f.ply, f.best, state.found));
-  else if(state.say) say.append(el("p", "", state.say));
-  card.append(say);
-  const row = el("div", "actions"), next = el("button", "btn" + (reveal ? " primary" : ""), faults.length > 1 ? "Suivante" : "Fermer");
-  next.type = "button";
-  next.onclick = () => { opened[k] = faults.length > 1 ? { n:state.n + 1, answer:false } : null; showFaults(); };
-  if(reveal){
-    const a = el("a", "btn", "Voir sur Lichess");
-    a.href = "https://lichess.org/analysis/standard/" + p.fen.replace(/ /g, "_") + "?color=" + g.color;
-    a.target = "_blank"; a.rel = "noopener";
-    row.append(a);
-  }else{
-    const a = el("button", "btn", "Voir la réponse");
-    a.type = "button";
-    a.onclick = () => { state.answer = true; showFaults(); };
-    row.append(a);
-  }
-  row.append(next);
-  card.append(row);
-  return card;
-}
 
 $("batch").onclick = () => queue.length ? [...queue].forEach(unqueue) : enqueue(all.slice(0, 10));
 
@@ -1021,7 +1014,7 @@ async function start(){
   if(!user){ message("Indiquez votre pseudo Chess.com.", true); return; }
   try{ localStorage.setItem(USER_KEY, $("user").value.trim()); }catch(e){}
   const id = ++run;
-  archives = []; waiting = []; shown = 0; all = []; queue = [];
+  archives = []; waiting = []; shown = 0; all = []; queue = []; session = null;
   if(current) history.back();
   $("account").textContent = $("user").value.trim();
   $("batch").classList.add("hidden");
