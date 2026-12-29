@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="15" />
+<meta name="version" content="16" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -133,6 +133,8 @@ tr:last-child td{ border-bottom:0; }
 .quiz .choice i{ flex:none; width:16px; height:16px; border-radius:50%; }
 .verdict{ font-family:var(--round); font-size:20px; font-weight:800; min-height:28px; }
 .verdict.ok{ color:var(--green); } .verdict.ko{ color:var(--loss); }
+.why{ font-size:18px; line-height:1.4; min-height:52px; }
+.quiz .turn{ margin-top:4px; }
 .done{ background:var(--ivory); color:var(--felt); border-radius:16px; padding:20px 16px; margin-top:14px; text-align:center; }
 .done .num{ font-size:56px; line-height:1.05; font-weight:800; }
 .done .note{ color:#4d5f52; }
@@ -231,7 +233,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, analyse, asGood, closeEngine, describe, legalMoves, levelFromResults, positionAt } from "./chessplay/analyse.js?v=15";
+import { accuracy, analyse, asGood, closeEngine, describe, legalMoves, lesson, levelFromResults, positionAt } from "./chessplay/analyse.js?v=16";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -775,10 +777,19 @@ function chevron(a){
 /* ---------- Séance du jour ---------- */
 // Révision espacée : une position réussie revient dans 1, 3, 7, 16 puis 35 jours ; ratée, dès le lendemain
 const GAPS = [1, 3, 7, 16, 35], SIZE = 5, REV_KEY = "chessplay.revision", DAY_KEY = "chessplay.seance";
+const cap = x => x[0].toUpperCase() + x.slice(1);
 const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
 const read = (k, or) => { try{ return JSON.parse(localStorage.getItem(k)) || or; }catch(e){ return or; } };
 const write = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
 let session = null, turn = null;   // turn : état de la position affichée
+
+const lessons = {};
+function lessonOf(f){
+  if(!(f.id in lessons)){
+    try{ lessons[f.id] = lesson(f.g.moves, f.ply, f.best, f.why); }catch(e){ lessons[f.id] = null; }
+  }
+  return lessons[f.id];
+}
 
 function mistakes(){
   const games = all.slice(0, 20).filter(complete);
@@ -789,25 +800,25 @@ function mistakes(){
   return { games, list, groups };
 }
 
-function pick(list, groups, skip){
+function pick(list, skip){
   const rev = read(REV_KEY, {}), t = today(), ok = f => !skip.includes(f.id);
   const due = list.filter(f => ok(f) && rev[f.id] && rev[f.id].due <= t).sort((x, y) => rev[x.id].due - rev[y.id].due);
-  const fresh = [], piles = groups.map(x => ({ general:GENERAL.includes(x[0]), l:x[1].filter(f => ok(f) && !rev[f.id]) }));
-  // Un peu de chaque difficulté, à tour de rôle
-  for(const general of [false, true]) for(let i = 0; i < 20; i++) piles.filter(p => p.general === general && p.l[i]).forEach(p => fresh.push(p.l[i]));
+  // Un peu de chaque sorte de leçon, à tour de rôle
+  const fresh = [], kinds = ["take", "save", "mate", "safe", "threat", "fork"].map(k => list.filter(f => ok(f) && !rev[f.id] && lessonOf(f).kind === k).sort((x, y) => y.loss - x.loss));
+  for(let i = 0; i < 50; i++) kinds.forEach(l => l[i] && fresh.push(l[i]));
   return [...due, ...fresh].slice(0, SIZE).map(f => f.id);
 }
 
-function newSession(list, groups, more){
+function newSession(list, more){
   const used = more && session ? session.used : [];
-  const ids = pick(list, groups, used);
+  const ids = pick(list, used);
   session = { day:today(), user:$("user").value.trim().toLowerCase(), ids, used:[...used, ...ids], size:ids.length, n:0, marks:[] };
   turn = null;
   write(DAY_KEY, session);
 }
 
 function showFaults(){
-  const box = $("faults"), { list, groups } = mistakes(), parts = [], left = all.slice(0, 20).filter(g => !complete(g));
+  const box = $("faults"), { list, groups } = mistakes(), drills = list.filter((f, i) => lessonOf(f) && !list.slice(0, i).some(o => o.g === f.g && o.best === f.best && lessonOf(o))), parts = [], left = all.slice(0, 20).filter(g => !complete(g));
   if(queue.length || left.length){
     const b = el("button", "btn wide" + (queue.length || list.length ? "" : " primary"), queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : "Analyser " + plural(left.length, "partie"));
     b.type = "button";
@@ -819,17 +830,18 @@ function showFaults(){
     box.replaceChildren(...parts);
     return;
   }
-  const user = $("user").value.trim().toLowerCase(), find = id => list.find(f => f.id === id);
+  const user = $("user").value.trim().toLowerCase(), find = id => drills.find(f => f.id === id);
   session ||= read(DAY_KEY, null);
-  if(!session || session.day !== today() || session.user !== user) newSession(list, groups);
+  if(!session || session.day !== today() || session.user !== user) newSession(drills);
   if(session.ids.some(id => !find(id))){   // parties sorties des 20 dernières
     session.marks = session.marks.filter((m, i) => find(session.ids[i]));
     session.size = session.ids.slice(0, session.size).filter(find).length;
     session.n = session.ids.slice(0, session.n).filter(find).length;
     session.ids = session.ids.filter(find);
+    if(!session.ids.length) newSession(drills);
   }
   const f = find(session.ids[session.n]);
-  parts.unshift(f ? quiz(f) : summary(list, groups));
+  if(drills.length) parts.unshift(f ? quiz(f) : summary(drills));
 
   const links = el("div", "links");
   const row = (title, note, href) => {
@@ -850,16 +862,16 @@ function showFaults(){
   box.replaceChildren(...parts);
 }
 
-function summary(list, groups){
+function summary(list){
   const rev = read(REV_KEY, {}), known = list.filter(f => rev[f.id] && rev[f.id].box >= 3).length, d = el("div", "done");
   const first = session.marks.slice(0, session.size);
   d.append(el("h3", "", "Séance terminée"), el("div", "num", first.filter(Boolean).length + "/" + first.length), el("p", "note", known + (known > 1 ? " positions acquises sur " : " position acquise sur ") + list.length));
-  const wrap = el("div", "quiz"), more = pick(list, groups, session.used).length;
+  const wrap = el("div", "quiz"), more = pick(list, session.used).length;
   wrap.append(d);
   if(more){
     const b = el("button", "btn wide primary", "Encore " + plural(more, "position"));
     b.type = "button";
-    b.onclick = () => { newSession(list, groups, true); showFaults(); };
+    b.onclick = () => { newSession(list, true); showFaults(); };
     wrap.append(b);
   }
   return wrap;
@@ -867,8 +879,8 @@ function summary(list, groups){
 
 function quiz(f){
   const g = f.g, black = g.color === "black", p = positionAt(g.moves, f.ply, f.best), key = session.n + f.id;
-  // Une position sur deux : choisir entre deux coups. Une position ratée se rejoue sur l'échiquier.
-  if(!turn || turn.key !== key) turn = { key, choice:session.n % 2 === 1 && session.n < session.size, swap:f.ply % 4 > 1, missed:false };
+  const l = lessonOf(f);
+  if(!turn || turn.key !== key) turn = { key, choice:!!l.choice, swap:f.ply % 4 > 1, missed:false };
   const box = el("div", "quiz"), bar = el("div", "bar"), t = turn;
   session.ids.forEach((_, i) => bar.append(el("i", i < session.n ? (session.marks[i] ? "ok" : "ko") : i === session.n ? "now" : "")));
   bar.setAttribute("role", "img");
@@ -878,10 +890,13 @@ function quiz(f){
   const A = "#2f7fe0", B = "#f2a81d", two = t.swap ? [[p.played, A, g.moves[f.ply]], [p.best, B, f.best]] : [[p.best, A, f.best], [p.played, B, g.moves[f.ply]]];
   const moves = t.over || t.choice ? [] : legalMoves(p.fen);
 
-  box.append(bar, el("h2", "", t.over ? "Contre " + g.opp.username : t.choice ? "Quel est le bon coup ?" : (black ? "Les Noirs" : "Les Blancs") + " jouent"));
-  box.append(board(p.fen, black, t.sel ? { [t.sel]:"#f2cf4e" } : null, "Position à résoudre", {
+  const wrong = t.over && t.view === "error";
+  if(t.over) box.append(bar, el("p", "verdict " + (t.ok ? "ok" : "ko"), t.ok ? (t.other ? "Bon coup aussi !" : "Bravo !") : "À revoir"));
+  else box.append(bar, el("h2", "", l.ask), el("p", "note", "Vous avez les " + (black ? "Noirs" : "Blancs") + ", en bas." + (t.choice ? "" : " Touchez une pièce, puis sa case d'arrivée.")));
+  const bad = wrong && l.error.reply ? positionAt([...g.moves.slice(0, f.ply + 1), l.error.reply], f.ply + 1).played : null;
+  box.append(board(wrong ? l.error.fen : p.fen, black, t.sel ? { [t.sel]:"#f2cf4e" } : null, "Position à résoudre", {
     coords:true,
-    arrows:t.over ? arrowsOf(p) : t.choice ? two.map(([m, color]) => ({ ...m, color })) : [],
+    arrows:wrong ? (bad ? [{ ...bad, color:PLAYED }] : [{ ...p.played, color:PLAYED }]) : t.over ? [{ ...p.best, color:BETTER }] : t.choice ? two.map(([m, color]) => ({ ...m, color })) : [],
     dots:t.sel ? moves.filter(m => m.from === t.sel).map(m => m.to) : [],
     onSquare:t.over || t.choice || t.wait ? null : async sq => {
       if(!t.sel || !moves.some(m => m.from === t.sel && m.to === sq)){
@@ -906,13 +921,20 @@ function quiz(f){
   }));
 
   if(t.over){
-    const say = el("p", "verdict " + (t.ok ? "ok" : "ko"), t.ok ? (t.other ? "Bon coup aussi !" : "Bravo !") : "À revoir");
+    if(l.error){
+      const tabs = el("div", "turn");
+      [["good", "Le bon coup"], ["error", "Votre erreur"]].forEach(([view, label]) => {
+        const b = el("button", "", label);
+        b.type = "button";
+        b.setAttribute("aria-pressed", (t.view || "good") === view);
+        b.onclick = () => { t.view = view; showFaults(); };
+        tabs.append(b);
+      });
+      box.append(tabs);
+    }
+    const say = el("p", "why", wrong ? "Vous aviez joué : " + describe(p.fen, g.moves[f.ply]) + ". " + l.error.text : cap(describe(p.fen, f.best)) + ". " + (l.kind === "mate" ? (l.ask === "Mat en 1 coup" ? "" : "Mat au coup suivant.") : l.why));
     say.setAttribute("role", "status");
-    const reply = g.moves[f.ply + 1];
-    const line = (color, text) => { const x = el("p", "move"), k = el("span", "key"); k.style.background = color; x.append(k, text); box.append(x); };
     box.append(say);
-    line(BETTER, "Il fallait : " + describe(p.fen, f.best) + ".");
-    line(PLAYED, "Vous aviez joué : " + describe(p.fen, g.moves[f.ply]) + (reply ? ". Puis " + describe(positionAt(g.moves, f.ply + 1).fen, reply) : "") + ".");
     const next = el("button", "btn wide primary", session.n + 1 < session.ids.length || !t.ok ? "Suivante" : "Terminer");
     next.type = "button";
     next.onclick = () => {

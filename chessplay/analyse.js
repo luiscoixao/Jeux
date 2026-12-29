@@ -114,8 +114,8 @@ export function describe(fen, san){
   try{ m = g.move(san); }catch(e){ return san; }
   const name = t => NAMES[t].join(" ");
   let text = m.san.startsWith("O-O-O") ? "grand roque" : m.san.startsWith("O-O") ? "petit roque"
-    : m.captured ? name(m.piece) + " de " + m.from + " prend " + name(m.captured) + " en " + m.to
-    : name(m.piece) + " va de " + m.from + " en " + m.to;
+    : m.captured ? name(m.piece) + " prend " + name(m.captured) + " en " + m.to
+    : name(m.piece) + " va en " + m.to;
   if(m.promotion) text += " et devient une " + NAMES[m.promotion][1];
   return text + (g.isCheckmate() ? ", échec et mat" : g.isCheck() ? ", avec échec" : "");
 }
@@ -237,4 +237,60 @@ export function levelFromResults(games){
   }
   const info = opps.reduce((s, o) => s + p(lo, o) * (1 - p(lo, o)), 0);
   return { elo: lo, margin: 173.7 / Math.sqrt(info) };
+}
+
+/* ---------- Leçon à tirer d'une erreur ---------- */
+const the = t => NAMES[t].join(" "), e = t => NAMES[t][0] === "la" ? "e" : "";
+const isMate = (g, san) => { g.move(san); const x = g.isCheckmate(); g.undo(); return x; };
+const mateIn1 = g => g.moves().find(m => m.endsWith("#") && isMate(g, m));
+const cap = s => s[0].toUpperCase() + s.slice(1);
+
+// La plus grosse prise gagnante du camp au trait
+function bestCapture(fen){
+  return new Chess(fen).moves({ verbose:true }).filter(m => m.captured).map(m => ({ m, v:gain(fen, m.san) })).sort((x, y) => y.v - x.v)[0];
+}
+
+// Rend une consigne et une raison compréhensibles, ou null si l'erreur ne s'explique pas simplement
+export function lesson(sans, ply, best, cause){
+  const g = new Chess();
+  for(let i = 0; i < ply; i++) g.move(sans[i]);
+  const fen = g.fen(), me = g.turn();
+  const after = new Chess(fen), played = after.move(sans[ply]), fenAfter = after.fen();
+  const good = new Chess(fen), b = good.move(best);
+  const wrong = reply => ({ fen:fenAfter, reply });
+
+  // 1. Mat en 1 ou 2 coups
+  if(good.isCheckmate()) return { kind:"mate", ask:"Mat en 1 coup", why:cap(describe(fen, best)) + ".", error:null };
+  if(cause === "mate"){
+    const replies = good.moves();
+    if(replies.length && replies.every(r => { good.move(r); const m = mateIn1(good); good.undo(); return m; }))
+      return { kind:"mate", ask:"Mat en 2 coups : trouvez le premier", why:cap(describe(fen, best)) + ", puis mat au coup suivant.", error:null };
+  }
+  // 2. Le coup joué permet un mat immédiat
+  const mate = mateIn1(after);
+  if(mate) return { kind:"threat", choice:true, ask:"L'un de ces coups permet un mat. Que jouez-vous ?", why:"Ce coup évite le mat.", error:{ ...wrong(mate), text:cap(describe(fenAfter, mate)) + "." } };
+  // 3. Une pièce adverse est à prendre
+  if(b.captured && gain(fen, best) >= 1){
+    const free = !good.moves({ verbose:true }).some(x => x.to === b.to);
+    return { kind:"take", ask:b.captured === "p" ? "Un pion est à prendre" : "Une pièce est à prendre",
+      why:free ? "Personne ne peut vous reprendre." : "Vous gagnez " + the(b.captured) + ", plus fort" + e(b.captured) + " que " + the(b.piece) + ".",
+      error:{ fen:fenAfter, reply:null, text:"Vous avez laissé passer " + the(b.captured) + " en " + b.to + "." } };
+  }
+  // 4. Une de vos pièces est perdue
+  if(cause === "hang"){
+    const c = bestCapture(fenAfter);
+    if(c && c.v >= 2){
+      const { m } = c, moved = m.to === played.to;
+      const threatened = !moved && new Chess(fen).attackers(m.to, me === "w" ? "b" : "w").includes(m.from);
+      const text = "Après votre coup, " + the(m.piece) + " prend " + the(m.captured) + " en " + m.to + ".";
+      if(threatened) return { kind:"save", ask:"Une de vos pièces est menacée", why:cap(the(m.captured)) + " en " + m.to + " était attaqué" + e(m.captured) + " par " + the(m.piece) + " en " + m.from + ".", error:{ ...wrong(m.san), text } };
+      return { kind:"safe", choice:true, ask:"L'un de ces coups perd une pièce. Que jouez-vous ?", why:"Avec ce coup, vous ne perdez rien.", error:{ ...wrong(m.san), text } };
+    }
+  }
+  // 5. Fourchette
+  if(cause === "fork"){
+    const f = after.moves().find(s => isFork(fenAfter, s));
+    if(f) return { kind:"fork", choice:true, ask:"L'un de ces coups permet une fourchette. Que jouez-vous ?", why:"Ce coup évite la fourchette.", error:{ ...wrong(f), text:cap(describe(fenAfter, f)) + " et attaque deux pièces." } };
+  }
+  return null;
 }
