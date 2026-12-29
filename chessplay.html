@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="12" />
+<meta name="version" content="13" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -120,6 +120,24 @@ tr:last-child td{ border-bottom:0; }
 #train h2{ font-size:24px; line-height:1.2; font-weight:800; }
 #train .btn.wide{ margin-top:14px; }
 #train h2 + .note{ margin-top:4px; }
+.goal{ background:var(--ivory); color:var(--felt); border-radius:16px; padding:16px; margin-top:16px; }
+.goal .num{ font-size:44px; line-height:1.1; font-weight:800; margin:6px 0 2px; }
+.goal .note{ color:#4d5f52; }
+.steps{ list-style:none; margin:10px 0 0; padding:0; background:var(--panel); border-radius:16px; overflow:hidden; }
+.steps li{ display:flex; align-items:stretch; }
+.steps li + li{ border-top:1px solid var(--line); }
+.steps label{ flex:none; display:flex; align-items:center; padding:0 4px 0 14px; min-width:48px; }
+.steps input{ appearance:none; -webkit-appearance:none; flex:none; width:26px; min-width:26px; height:26px; min-height:26px; margin:0; padding:0; border-radius:50%; background:none; border:2px solid var(--muted); cursor:pointer; }
+.steps input:checked{ border-color:var(--green); background:var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310240f' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/20px no-repeat; }
+.steps .go{ flex:1; min-width:0; display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:66px; padding:10px 16px 10px 10px; text-align:left; text-decoration:none; font-family:inherit; }
+.steps .go:active{ background:var(--raised); }
+.steps b{ display:block; font-family:var(--round); font-size:17px; }
+.steps svg{ flex:none; width:10px; height:16px; stroke:var(--muted); fill:none; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; }
+.bars{ margin-top:12px; }
+.bars div{ display:grid; grid-template-columns:44% 1fr 30px; align-items:center; gap:10px; min-height:34px; }
+.bars i{ display:block; height:12px; border-radius:6px; background:var(--muted); min-width:4px; }
+.bars .worst i{ background:var(--loss); }
+.bars b{ font-family:var(--round); text-align:right; }
 .fault{ background:var(--panel); border-radius:16px; padding:16px; margin-top:14px; }
 .fault .top{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
 .fault .num{ font-size:34px; line-height:1; font-weight:800; color:var(--loss); }
@@ -738,39 +756,125 @@ function chevron(a){
   a.append(s);
 }
 
+const monday = () => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
+const PLAN_KEY = "chessplay.programme";
+const ten = x => Math.round(x * 10);   // moyenne par partie, ramenée à 10 parties
+const winBefore = f => reports[f.g.id].wins[f.ply];
+
 function showFaults(){
-  const box = $("faults"), games = all.slice(0, 20).filter(complete), parts = [el("h2", "", "Mes difficultés")];
-  const left = all.slice(0, 10).filter(g => !complete(g));
+  const box = $("faults"), games = all.slice(0, 20).filter(complete), parts = [el("h2", "", "Mon entraînement")];
+  const left = all.slice(0, 20).filter(g => !complete(g));
   const list = games.flatMap(g => reports[g.id].faults.map(f => ({ ...f, g })));
   if(games.length) parts.push(el("p", "note", "D'après " + (games.length > 1 ? "vos " + games.length + " dernières parties analysées" : "1 partie analysée") + " par correspondance."));
-  else parts.push(el("p", "note", "Analysez vos dernières parties : vos erreurs seront classées par type, avec les exercices pour les corriger. Comptez quelques minutes et gardez l'appli ouverte."));
+  else parts.push(el("p", "note", "Analysez vos dernières parties pour obtenir vos points faibles, un objectif et un programme de la semaine. Comptez quelques minutes et gardez l'appli ouverte."));
   if(queue.length || left.length){
-    const b = el("button", "btn wide" + (queue.length ? "" : " primary"), queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : games.length ? "Ajouter mes parties récentes" : "Analyser mes 10 dernières parties");
+    const b = el("button", "btn wide" + (queue.length ? "" : " primary"), queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : games.length ? "Analyser " + (left.length > 1 ? "les " + left.length + " parties manquantes" : "la partie manquante") : "Analyser mes " + left.length + " dernières parties");
     b.type = "button";
-    b.onclick = () => $("batch").click();
+    b.onclick = () => queue.length ? [...queue].forEach(unqueue) : enqueue(all.slice(0, 20));
     parts.push(b);
   }
-
-  // Couleur : on ne compare que si chaque camp a assez de parties
-  const by = c => games.filter(g => g.color === c), rate = l => 100 * l.reduce((s, g) => s + reports[g.id].faults.length, 0) / l.reduce((s, g) => s + reports[g.id].me.n, 0);
-  const w = by("white"), b = by("black");
-  if(w.length >= 3 && b.length >= 3){
-    const lost = l => l.filter(g => g.result === "loss").length, rw = rate(w), rb = rate(b);
-    const p = el("p", "block", "Avec les Blancs : " + Math.round(rw) + " erreurs pour 100 coups, " + plural(lost(w), "défaite") + " sur " + w.length + ". Avec les Noirs : "
-      + Math.round(rb) + ", " + plural(lost(b), "défaite") + " sur " + b.length + ".");
-    parts.push(p);
-  }
-
   const groups = Object.keys(CAUSES).map(k => [k, list.filter(f => f.why === k).sort((x, y) => y.loss - x.loss)]).filter(x => x[1].length)
     // Les causes précises d'abord : les générales ne servent qu'à compléter
     .sort((x, y) => GENERAL.includes(x[0]) - GENERAL.includes(y[0]) || y[1].reduce((s, f) => s + f.loss, 0) - x[1].reduce((s, f) => s + f.loss, 0));
+
+  if(games.length >= 5 && groups.length){
+    parts.push(...program(games, groups, list), profile(games, list));
+  }else if(games.length) parts.push(el("p", "note block", "Il faut 5 parties analysées pour établir votre programme."));
+  if(groups.length) parts.push(block("Mes difficultés"));
   groups.slice(0, 3).forEach(([k, faults]) => parts.push(faultCard(k, faults)));
   if(games.length && !list.length) parts.push(el("p", "block", "Aucune erreur importante dans ces parties. Bravo."));
   box.replaceChildren(...parts);
 }
 
+// Objectif et séances : fixés pour la semaine, pour ne pas changer à chaque nouvelle partie
+function program(games, groups, list){
+  let plan = null;
+  try{ plan = JSON.parse(localStorage.getItem(PLAN_KEY)); }catch(e){}
+  const user = $("user").value.trim().toLowerCase(), per = (k, l) => l.length ? list.filter(f => f.why === k && l.includes(f.g)).length / l.length : 0;
+  const save = () => { try{ localStorage.setItem(PLAN_KEY, JSON.stringify(plan)); }catch(e){} };
+  if(!plan || plan.week !== monday() || plan.user !== user){
+    const first = groups[0][0], start = per(first, games);
+    plan = { week:monday(), user, first, second:(groups[1] || groups[0])[0], start, goal:Math.max(1, Math.round(start * 6)), done:[] };
+    if(!queue.length) save();
+  }
+  const a = CAUSES[plan.first], b = CAUSES[plan.second], recent = games.slice(0, 10), older = games.slice(10);
+  const goal = el("div", "goal");
+  goal.append(el("h3", "", "Objectif de la semaine"), el("div", "num", plan.goal + " au maximum"),
+    el("p", "", a.title + " sur 10 parties. Vous partez de " + ten(plan.start) + "."),
+    el("p", "note", a.advice));
+  if(older.length >= 5){
+    const now = per(plan.first, recent), before = per(plan.first, older);
+    goal.append(el("p", "note", "Vos 10 dernières parties : " + ten(now) + ". Avant, vous étiez à " + ten(before) + " pour 10 parties."
+      + (now < before - .15 ? " Vous progressez." : now > before + .15 ? " C'est donc bien la priorité." : " C'est stable.")));
+  }
+
+  const steps = [];
+  const puzzle = (links, text) => {     // un thème n'est proposé qu'une fois
+    const l = links.find(([theme]) => !steps.some(s => s[2] === PUZZLES + theme));
+    if(l) steps.push([l[1], text, PUZZLES + l[0]]);
+  };
+  puzzle(a.links, "10 problèmes, sans chronomètre");
+  steps.push(["Mes propres erreurs", "Trouvez la réponse avant de la regarder", () => {
+    const k = groups.some(x => x[0] === plan.first) ? plan.first : groups[0][0];
+    opened[k] ||= { n:0, answer:false };
+    showFaults();
+    const card = document.querySelector('.fault[data-k="' + k + '"] .board') || document.querySelector(".fault");
+    if(card) card.scrollIntoView({ block:"center" });
+  }]);
+  puzzle(b.links, "10 problèmes, sans chronomètre");
+  const lead = list.filter(f => winBefore(f) >= 75).sort((x, y) => y.loss - x.loss)[0];
+  if(lead) steps.push(["Conclure une partie gagnante", "Votre position contre " + lead.g.opp.username + ", face à l'ordinateur",
+    "https://lichess.org/?fen=" + positionAt(lead.g.moves, lead.ply).fen.replace(/ /g, "_") + "#ai"]);
+  const loss = games.find(g => g.result === "loss");
+  if(loss) steps.push(["Revoir ma dernière défaite", "Contre " + loss.opp.username + " : où a-t-elle basculé ?", () => { tab = "list"; openGame(loss); }]);
+  puzzle([...a.links, ...(groups[2] ? CAUSES[groups[2][0]].links : [])], "Pour finir la semaine");
+
+  const ol = el("ul", "steps");
+  steps.forEach(([title, text, go], i) => {
+    const li = el("li"), label = el("label"), box = el("input"), link = el(typeof go === "string" ? "a" : "button", "go"), span = el("span");
+    box.type = "checkbox"; box.checked = plan.done.includes(title);
+    box.setAttribute("aria-label", "Séance faite : " + title);
+    box.onchange = () => { plan.done = plan.done.filter(x => x !== title).concat(box.checked ? title : []); save(); count(); };
+    label.append(box);
+    span.append(el("b", "", title), el("span", "note", text));
+    if(typeof go === "string"){ link.href = go; link.target = "_blank"; link.rel = "noopener"; }
+    else{ link.type = "button"; link.onclick = go; }
+    link.append(span); chevron(link);
+    li.append(label, link); ol.append(li);
+  });
+  const sum = el("p", "note"), count = () => { const n = ol.querySelectorAll(":checked").length; sum.textContent = n === steps.length ? "Semaine terminée, bravo." : "Une séance de 10 à 15 minutes par jour. " + n + " sur " + steps.length + (n > 1 ? " faites." : " faite."); };
+  count();
+  return [goal, block("Mes séances", sum, ol)];
+}
+
+// Où les erreurs arrivent : pour 100 coups joués
+const PIECES = { p:"pions", n:"cavaliers", b:"fous", r:"tours", q:"dame", k:"roi" };
+function profile(games, list){
+  const mine = games.flatMap(g => g.moves.map((san, ply) => ({ g, san, ply })).filter(m => m.ply % 2 === (g.color === "white" ? 0 : 1)));
+  const rate = (test, min) => { const n = mine.filter(test).length; return n >= min ? 100 * list.filter(f => test({ g:f.g, san:f.g.moves[f.ply], ply:f.ply })).length / n : null; };
+  const bars = rows => {
+    const box = el("div", "bars"), ok = rows.filter(x => x[1] !== null), top = Math.max(...ok.map(x => x[1]), 1);
+    ok.forEach(([label, v]) => {
+      const d = el("div", ok.length > 1 && v === top ? "worst" : ""), i = el("i");
+      i.style.width = 100 * v / top + "%";
+      d.append(el("span", "", label), i, el("b", "", Math.round(v)));
+      box.append(d);
+    });
+    return box;
+  };
+  const no = m => Math.floor(m.ply / 2) + 1, type = m => /^[NBRQK]/.test(m.san) ? m.san[0].toLowerCase() : m.san[0] === "O" ? "k" : "p";
+  const out = block("Où je me trompe", el("p", "note", "Erreurs pour 100 coups joués."),
+    bars([["Coups 1 à 10", rate(m => no(m) <= 10, 20)], ["Coups 11 à 20", rate(m => no(m) > 10 && no(m) <= 20, 20)], ["Coups 21 à 30", rate(m => no(m) > 20 && no(m) <= 30, 20)], ["Après le 30e", rate(m => no(m) > 30, 20)]]),
+    bars([["Avec les Blancs", rate(m => m.g.color === "white", 40)], ["Avec les Noirs", rate(m => m.g.color === "black", 40)]]),
+    bars(Object.keys(PIECES).map(t => ["Coups de " + PIECES[t], rate(m => type(m) === t, 20)])));
+  const losses = games.filter(g => g.result === "loss"), thrown = losses.filter(g => Math.max(...reports[g.id].wins) >= 80);
+  if(losses.length >= 2) out.append(el("p", "note", thrown.length ? "Dans " + thrown.length + " de vos " + losses.length + " défaites, vous aviez eu une position nettement gagnante." : "Dans vos " + losses.length + " défaites, vous n'avez jamais eu de position nettement gagnante."));
+  return out;
+}
+
 function faultCard(k, faults){
   const c = CAUSES[k], card = el("div", "fault"), top = el("div", "top"), n = new Set(faults.map(f => f.g.id)).size;
+  card.dataset.k = k;
   top.append(el("h3", "", c.title), el("span", "num", faults.length));
   card.append(top, el("p", "note", plural(faults.length, "erreur") + " dans " + plural(n, "partie")), el("p", "", c.advice));
   const links = el("div", "links");
