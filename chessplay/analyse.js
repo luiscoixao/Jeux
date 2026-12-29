@@ -120,24 +120,74 @@ export function describe(fen, san){
   return text + (g.isCheckmate() ? ", échec et mat" : g.isCheck() ? ", avec échec" : "");
 }
 
-// Ce coup vaut-il (presque) le meilleur ? Évite de refuser un autre bon coup
-export async function asGood(sans, ply, move, best){
-  await openEngine();
-  const score = async m => {
-    const g = new Chess();
-    for(let i = 0; i < ply; i++) g.move(sans[i]);
-    const white = g.turn() === "w", uci = g.history({ verbose:true }).map(h => h.from + h.to + (h.promotion || ""));
-    const d = g.move(m);
-    uci.push(d.from + d.to + (d.promotion || ""));
-    if(g.isCheckmate()) return 100;
-    if(g.isDraw()) return 50;
-    const w = winPct((await evaluate(uci, !white)).cp);
-    return white ? w : 100 - w;
+// Le moteur ne traite qu'une demande à la fois
+let busy = Promise.resolve();
+const alone = job => { const r = busy.then(job); busy = r.catch(() => {}); return r; };
+
+const ONE = { p:"un pion", n:"un cavalier", b:"un fou", r:"une tour", q:"une dame" };
+const listed = l => l.length > 1 ? l.slice(0, -1).join(", ") + " et " + l[l.length - 1] : l[0];
+
+// Ce qui se passe après un coup : les coups suivants, jusqu'à ce que les prises s'arrêtent, et le bilan
+export const follow = (sans, ply, san) => alone(async () => {
+  const g = new Chess(), steps = [], won = [], lost = [];
+  for(let i = 0; i < ply; i++) g.move(sans[i]);
+  const me = g.turn(), uci = g.history({ verbose:true }).map(h => h.from + h.to + (h.promotion || ""));
+  const push = m => {
+    const before = g.fen(), d = g.move(m);
+    if(d.captured) (d.color === me ? won : lost).push(d.captured);
+    if(d.promotion && d.color !== me) lost.push("p");
+    steps.push({ fen:g.fen(), from:d.from, to:d.to, mine:d.color === me, text:describe(before, d.san) });
+    return d;
   };
-  return await score(best) - await score({ ...move, promotion:"q" }) < 5;
+  const first = push(san);
+  uci.push(first.from + first.to + (first.promotion || ""));
+  let win = 100, mate = 0, sure = true;
+  if(!g.isGameOver()){
+    await openEngine();
+    const r = await evaluate(uci, g.turn() === "w"), w = winPct(r.cp);
+    win = me === "w" ? w : 100 - w;
+    mate = -r.mate;                       // 1 : je donne mat ; -1 : je le subis
+    const probe = new Chess(g.fen()), line = [];
+    for(const u of r.line.slice(0, 14)){
+      try{ line.push(probe.move({ from:u.slice(0, 2), to:u.slice(2, 4), promotion:u[4] })); }catch(e){ break; }
+    }
+    const full = mate && line.length <= 5 && probe.isCheckmate();
+    for(let i = 0; i < line.length; i++){
+      if(i === line.length - 1 && line[i].captured && !full) sure = false;   // échange dont on ne voit pas la fin
+      // Au-delà de 5 coups, seulement pour finir un échange en cours
+      if(!full && (i < 5 ? !line.slice(i, i + 3).some(m => m.captured) : !(line[i].captured && line[i - 1].captured))) break;
+      push(line[i].san);
+    }
+  }else if(g.isDraw()) win = 50;
+  for(const c of [...won]){ const k = lost.indexOf(c); if(k >= 0){ lost.splice(k, 1); won.splice(won.indexOf(c), 1); } }
+  const sum = l => l.reduce((s, c) => s + VALUE[c], 0), names = l => listed([..."qrbnp"].filter(c => l.includes(c)).map(c => { const n = l.filter(x => x === c).length; return n === 1 ? ONE[c] : ["deux", "trois", "quatre"][n - 2] + " " + NAMES[c][1] + "s"; })), v = sum(won) - sum(lost);
+  let text = "";
+  if(g.isCheckmate()) text = g.turn() === me ? "Vous êtes mat." : "Vous gagnez la partie.";
+  else if(mate) text = mate > 0 ? "Le mat est forcé." : "Vous allez vous faire mater.";
+  else if(v > 0) text = "Vous gagnez " + names(won) + (lost.length ? " contre " + names(lost) : "") + ".";
+  else if(v < 0) text = "Vous perdez " + names(lost) + (won.length ? " contre " + names(won) : "") + ".";
+  else if(won.length) text = "Vous échangez " + names(lost) + " contre " + names(won) + ".";
+  return { steps, win, v, text, sure, mated:g.isCheckmate() && g.turn() === me };
+});
+
+// Les prises tentantes : une pièce plus forte que ce que rapporte le bon coup
+export function tempting(sans, ply, best, v){
+  const g = new Chess();
+  for(let i = 0; i < ply; i++) g.move(sans[i]);
+  return g.moves({ verbose:true }).filter(m => m.captured && m.san !== best && VALUE[m.captured] >= 3 && VALUE[m.captured] > Math.max(v, 0))
+    .sort((x, y) => VALUE[y.captured] - VALUE[x.captured] || VALUE[x.piece] - VALUE[y.piece]).slice(0, 2).map(m => m.san);
 }
 
-export async function analyse(sans, onProgress, stopped){
+// Libère le moteur quand il a fini sa tâche en cours
+export const releaseEngine = () => alone(async () => closeEngine());
+
+export const sanOf = (sans, ply, move) => {
+  const g = new Chess();
+  for(let i = 0; i < ply; i++) g.move(sans[i]);
+  return g.move({ ...move, promotion:"q" }).san;
+};
+
+export const analyse = (sans, onProgress, stopped) => alone(async () => {
   const game = new Chess(), uci = [], evals = [], bests = [], mates = [], lines = [];
   await openEngine();
   await send(["ucinewgame", "isready"], "readyok");
@@ -163,7 +213,7 @@ export async function analyse(sans, onProgress, stopped){
     onProgress(i / sans.length);
   }
   return { ...score(evals, sans, bests), faults:findFaults(sans, evals.map(winPct), bests, mates, lines) };
-}
+});
 
 /* ---------- Nature des erreurs ---------- */
 const VALUE = { p:1, n:3, b:3, r:5, q:9, k:0 };
@@ -283,7 +333,7 @@ export function lesson(sans, ply, best, cause){
       const { m } = c, moved = m.to === played.to;
       const threatened = !moved && new Chess(fen).attackers(m.to, me === "w" ? "b" : "w").includes(m.from);
       const text = "Après votre coup, " + the(m.piece) + " prend " + the(m.captured) + " en " + m.to + ".";
-      if(threatened) return { kind:"save", ask:"Une de vos pièces est menacée", why:cap(the(m.captured)) + " en " + m.to + " était attaqué" + e(m.captured) + " par " + the(m.piece) + " en " + m.from + ".", error:{ ...wrong(m.san), text } };
+      if(threatened) return { kind:"save", ask:"Une de vos pièces est menacée", why:cap(the(m.captured)) + " en " + m.to + " était attaqué" + e(m.captured) + " par " + the(m.piece) + " en " + m.from + "." + (b.from === m.to ? " Vous l'avez mis" + e(m.captured) + " à l'abri." : good.attackers(m.to, me).length ? (e(m.captured) ? " Elle" : " Il") + " est maintenant défendu" + e(m.captured) + "." : ""), error:{ ...wrong(m.san), text } };
       return { kind:"safe", choice:true, ask:"L'un de ces coups perd une pièce. Que jouez-vous ?", why:"Avec ce coup, vous ne perdez rien.", error:{ ...wrong(m.san), text } };
     }
   }
@@ -293,4 +343,13 @@ export function lesson(sans, ply, best, cause){
     if(f) return { kind:"fork", choice:true, ask:"L'un de ces coups permet une fourchette. Que jouez-vous ?", why:"Ce coup évite la fourchette.", error:{ ...wrong(f), text:cap(describe(fenAfter, f)) + " et attaque deux pièces." } };
   }
   return null;
+}
+
+// Le moteur confirme-t-il ce que la leçon affirme ?
+export function proven(l, best, played){
+  if(!best.sure || best.win - played.win < 10 || l.kind !== "take" && !played.sure) return false;
+  if(l.kind === "take") return best.v >= 1 && (!played.sure || best.v > played.v);
+  if(l.kind === "threat") return played.mated && best.win >= 5;
+  if(l.kind === "mate") return best.win > 95;
+  return best.v >= 0 && (played.v <= -2 || played.mated);
 }

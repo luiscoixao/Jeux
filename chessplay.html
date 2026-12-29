@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="16" />
+<meta name="version" content="17" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -133,6 +133,12 @@ tr:last-child td{ border-bottom:0; }
 .quiz .choice i{ flex:none; width:16px; height:16px; border-radius:50%; }
 .verdict{ font-family:var(--round); font-size:20px; font-weight:800; min-height:28px; }
 .verdict.ok{ color:var(--green); } .verdict.ko{ color:var(--loss); }
+.player ol{ list-style:none; margin:10px 0 0; padding:0; font-size:17px; line-height:1.4; min-height:96px; }
+.player li{ margin-top:6px; }
+.player .sum{ font-family:var(--round); font-size:19px; font-weight:800; margin-top:10px; }
+.player button{ min-height:44px; color:var(--green); font-weight:700; }
+.quiz .turn button{ font-size:14px; }
+.quiz .actions{ margin-top:12px; }
 .why{ font-size:18px; line-height:1.4; min-height:52px; }
 .quiz .turn{ margin-top:4px; }
 .done{ background:var(--ivory); color:var(--felt); border-radius:16px; padding:20px 16px; margin-top:14px; text-align:center; }
@@ -233,7 +239,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, analyse, asGood, closeEngine, describe, legalMoves, lesson, levelFromResults, positionAt } from "./chessplay/analyse.js?v=16";
+import { accuracy, analyse, describe, follow, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting } from "./chessplay/analyse.js?v=17";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -585,7 +591,7 @@ async function work(){
     showStatus(g);
     changed();
   }
-  closeEngine();
+  releaseEngine();
   if(lock) lock.release().catch(() => {});
   working = false;
 }
@@ -791,6 +797,22 @@ function lessonOf(f){
   return lessons[f.id];
 }
 
+// Chaque leçon est vérifiée une fois par le moteur avant d'être proposée
+const CHECK_KEY = "chessplay.verifiees.1", checked = read(CHECK_KEY, {});
+let checking = false;
+async function prepare(list){
+  if(checking) return;
+  checking = true;
+  for(const f of list){
+    if(queue.length || !all.includes(f.g)) break;
+    try{ checked[f.id] = proven(lessonOf(f), await lineOf(f, f.best), await lineOf(f, f.g.moves[f.ply])) ? 1 : 0; }catch(e){ checked[f.id] = 0; continue; }
+    write(CHECK_KEY, checked);
+    if(tab === "train" && $("prep")) $("prep").value++;
+  }
+  checking = false;
+  if(tab === "train") showFaults();
+}
+
 function mistakes(){
   const games = all.slice(0, 20).filter(complete);
   const list = games.flatMap(g => reports[g.id].faults.map(f => ({ ...f, g, id:g.id + "|" + f.ply })));
@@ -818,7 +840,7 @@ function newSession(list, more){
 }
 
 function showFaults(){
-  const box = $("faults"), { list, groups } = mistakes(), drills = list.filter((f, i) => lessonOf(f) && !list.slice(0, i).some(o => o.g === f.g && o.best === f.best && lessonOf(o))), parts = [], left = all.slice(0, 20).filter(g => !complete(g));
+  const box = $("faults"), { list, groups } = mistakes(), drills = list.filter(lessonOf), parts = [], left = all.slice(0, 20).filter(g => !complete(g));
   if(queue.length || left.length){
     const b = el("button", "btn wide" + (queue.length || list.length ? "" : " primary"), queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : "Analyser " + plural(left.length, "partie"));
     b.type = "button";
@@ -830,18 +852,28 @@ function showFaults(){
     box.replaceChildren(...parts);
     return;
   }
-  const user = $("user").value.trim().toLowerCase(), find = id => drills.find(f => f.id === id);
+  const todo = drills.filter(f => !(f.id in checked));
+  if(todo.length && !queue.length){
+    const wait = el("p", "note", "Préparation de vos exercices…"), bar = el("progress");
+    bar.id = "prep"; bar.max = todo.length; bar.value = 0;
+    parts.unshift(el("h2", "", "Séance du jour"), wait, bar);
+    box.replaceChildren(...parts);
+    setTimeout(() => prepare(todo));
+    return;
+  }
+  const good = drills.filter((f, i) => checked[f.id] && !drills.slice(0, i).some(o => checked[o.id] && o.g === f.g && o.best === f.best));
+  const user = $("user").value.trim().toLowerCase(), find = id => good.find(f => f.id === id);
   session ||= read(DAY_KEY, null);
-  if(!session || session.day !== today() || session.user !== user) newSession(drills);
+  if(!session || session.day !== today() || session.user !== user) newSession(good);
   if(session.ids.some(id => !find(id))){   // parties sorties des 20 dernières
     session.marks = session.marks.filter((m, i) => find(session.ids[i]));
     session.size = session.ids.slice(0, session.size).filter(find).length;
     session.n = session.ids.slice(0, session.n).filter(find).length;
     session.ids = session.ids.filter(find);
-    if(!session.ids.length) newSession(drills);
+    if(!session.ids.length) newSession(good);
   }
   const f = find(session.ids[session.n]);
-  if(drills.length) parts.unshift(f ? quiz(f) : summary(drills));
+  if(good.length && !queue.length) parts.unshift(f ? quiz(f) : summary(good));
 
   const links = el("div", "links");
   const row = (title, note, href) => {
@@ -877,99 +909,163 @@ function summary(list){
   return wrap;
 }
 
-function quiz(f){
-  const g = f.g, black = g.color === "black", p = positionAt(g.moves, f.ply, f.best), key = session.n + f.id;
+// Suites calculées par le moteur, gardées en mémoire
+const lines = {};
+const lineOf = (f, san) => lines[f.id + san] ||= follow(f.g.moves, f.ply, san).catch(e => { delete lines[f.id + san]; throw e; });
+
+// Le piège : une grosse prise qui a l'air bonne et qui ne l'est pas
+async function trapOf(f){
+  const best = await lineOf(f, f.best);
+  for(const san of tempting(f.g.moves, f.ply, f.best, best.v)){
+    const l = await lineOf(f, san);
+    if(best.win - l.win >= 15) return san;
+  }
+  return null;
+}
+
+// Joue une suite sur l'échiquier, un coup après l'autre
+function player(line, black, note){
+  const box = el("div", "player"), stage = el("div"), list = el("ol"), again = el("button", "", "Revoir");
+  list.setAttribute("role", "status");
+  again.type = "button";
+  let timer = 0;
+  const show = n => {
+    const st = line.steps[n], last = n === line.steps.length - 1;
+    stage.replaceChildren(board(st.fen, black, { [st.to]:"#f2cf4e" }, "Position après le coup", { coords:true, arrows:[{ from:st.from, to:st.to, color:st.mine ? BETTER : PLAYED }] }));
+    const li = el("li", "", (st.mine ? "Vous : " : "Adversaire : ") + st.text + ".");
+    const dot = el("span", "key"); dot.style.background = st.mine ? BETTER : PLAYED;
+    li.prepend(dot);
+    list.append(li);
+    if(last){
+      const end = [line.text, note].filter(Boolean).join(" ");
+      if(end) list.append(el("li", "sum", end));
+      if(line.steps.length > 1) list.append(again);
+    }else timer = setTimeout(() => { if(box.isConnected) show(n + 1); }, 1700);
+  };
+  again.onclick = () => { clearTimeout(timer); list.replaceChildren(); show(0); };
+  box.append(stage, list);
+  show(0);
+  return box;
+}
+
+// Un bon coup de défense se suffit : dérouler la suite embrouillerait
+const plain = (f, san) => san === f.best && !["take", "mate"].includes(lessonOf(f).kind);
+const trimmed = (f, san, line) => plain(f, san) ? { ...line, steps:line.steps.slice(0, 1), text:"" } : line.sure ? line : { ...line, text:"" };
+
+function noteOf(f, san, line){
   const l = lessonOf(f);
-  if(!turn || turn.key !== key) turn = { key, choice:!!l.choice, swap:f.ply % 4 > 1, missed:false };
+  if(plain(f, san)) return l.why;
+  if(san === f.best) return "";
+  if(line.sure && (line.v < 0 || line.win < 5) || line.steps.length > 1 && line.text.includes("mat")) return "";
+  if(l.kind === "take") return l.error.text;
+  return san === f.g.moves[f.ply] && l.error ? l.error.text : "Rien de grave tout de suite, mais le bon coup est plus fort.";
+}
+
+function quiz(f){
+  const g = f.g, black = g.color === "black", p = positionAt(g.moves, f.ply, f.best), key = session.n + f.id, played = g.moves[f.ply];
+  const l = lessonOf(f);
+  if(!turn || turn.key !== key){
+    turn = { key, choice:!!l.choice, swap:f.ply % 4 > 1, missed:false };
+    const mine = turn;
+    trapOf(f).then(san => {
+      mine.trap = san;
+      if(san && turn === mine && !mine.over && !mine.failed && tab === "train") showFaults();
+    }).catch(() => {});
+  }
   const box = el("div", "quiz"), bar = el("div", "bar"), t = turn;
   session.ids.forEach((_, i) => bar.append(el("i", i < session.n ? (session.marks[i] ? "ok" : "ko") : i === session.n ? "now" : "")));
   bar.setAttribute("role", "img");
   bar.setAttribute("aria-label", "Position " + (session.n + 1) + " sur " + session.ids.length);
-  const missed = () => { t.missed = true; };
-  const end = ok => { t.over = true; t.ok = ok; t.sel = null; };
-  const A = "#2f7fe0", B = "#f2a81d", two = t.swap ? [[p.played, A, g.moves[f.ply]], [p.best, B, f.best]] : [[p.best, A, f.best], [p.played, B, g.moves[f.ply]]];
-  const moves = t.over || t.choice ? [] : legalMoves(p.fen);
+  box.append(bar);
+  const button = (cls, label, go) => { const b = el("button", cls, label); b.type = "button"; b.onclick = go; return b; };
+  const end = ok => { t.over = true; t.ok = ok && !t.missed; t.sel = t.failed = null; };
 
-  const wrong = t.over && t.view === "error";
-  if(t.over) box.append(bar, el("p", "verdict " + (t.ok ? "ok" : "ko"), t.ok ? (t.other ? "Bon coup aussi !" : "Bravo !") : "À revoir"));
-  else box.append(bar, el("h2", "", l.ask), el("p", "note", "Vous avez les " + (black ? "Noirs" : "Blancs") + ", en bas." + (t.choice ? "" : " Touchez une pièce, puis sa case d'arrivée.")));
-  const bad = wrong && l.error.reply ? positionAt([...g.moves.slice(0, f.ply + 1), l.error.reply], f.ply + 1).played : null;
-  box.append(board(wrong ? l.error.fen : p.fen, black, t.sel ? { [t.sel]:"#f2cf4e" } : null, "Position à résoudre", {
-    coords:true,
-    arrows:wrong ? (bad ? [{ ...bad, color:PLAYED }] : [{ ...p.played, color:PLAYED }]) : t.over ? [{ ...p.best, color:BETTER }] : t.choice ? two.map(([m, color]) => ({ ...m, color })) : [],
-    dots:t.sel ? moves.filter(m => m.from === t.sel).map(m => m.to) : [],
-    onSquare:t.over || t.choice || t.wait ? null : async sq => {
-      if(!t.sel || !moves.some(m => m.from === t.sel && m.to === sq)){
-        t.sel = moves.some(m => m.from === sq) ? sq : null;
-        t.say = "";
-        showFaults();
-        return;
-      }
-      const m = { from:t.sel, to:sq }, same = x => x && x.from === m.from && x.to === m.to;
-      t.sel = null;
-      let ok = same(p.best);
-      if(!ok && !same(p.played) && !queue.length && !working){
-        t.wait = true; t.say = "…"; showFaults();
-        try{ ok = t.other = await asGood(g.moves, f.ply, m, f.best); }catch(e){}
-        t.wait = false;
-      }
-      if(ok) end(!t.missed);
-      else if(t.missed) end(false);
-      else{ missed(); t.say = "Non. Encore un essai."; }
-      showFaults();
-    }
-  }));
+  // Juger un coup : le montrer, avec la réponse de l'adversaire
+  const answer = async san => {
+    if(san === f.best){ end(true); showFaults(); return; }
+    t.wait = true; showFaults();
+    try{
+      const [a, b] = [await lineOf(f, f.best), await lineOf(f, san)];
+      if(san !== played && a.win - b.win < 5){ t.other = san; end(true); }
+      else{ t.missed = true; t.tried = san; t.failed = b; }
+    }catch(e){ t.missed = true; t.tried = san; end(false); }
+    t.wait = false;
+    if(turn === t) showFaults();
+  };
 
-  if(t.over){
-    if(l.error){
-      const tabs = el("div", "turn");
-      [["good", "Le bon coup"], ["error", "Votre erreur"]].forEach(([view, label]) => {
-        const b = el("button", "", label);
-        b.type = "button";
-        b.setAttribute("aria-pressed", (t.view || "good") === view);
-        b.onclick = () => { t.view = view; showFaults(); };
-        tabs.append(b);
-      });
-      box.append(tabs);
-    }
-    const say = el("p", "why", wrong ? "Vous aviez joué : " + describe(p.fen, g.moves[f.ply]) + ". " + l.error.text : cap(describe(p.fen, f.best)) + ". " + (l.kind === "mate" ? (l.ask === "Mat en 1 coup" ? "" : "Mat au coup suivant.") : l.why));
-    say.setAttribute("role", "status");
-    box.append(say);
-    const next = el("button", "btn wide primary", session.n + 1 < session.ids.length || !t.ok ? "Suivante" : "Terminer");
-    next.type = "button";
-    next.onclick = () => {
-      const rev = read(REV_KEY, {}), old = rev[f.id] || { box:-1 }, repeat = session.n >= session.size;
-      if(!repeat){
-        const b = t.ok ? Math.min(old.box + 1, GAPS.length - 1) : 0;
-        rev[f.id] = { box:b, due:today() + (t.ok ? GAPS[b] : 1) };
-        write(REV_KEY, rev);
+  // 1. La question
+  if(!t.over && !t.failed){
+    const A = "#2f7fe0", B = "#f2a81d", two = t.swap ? [[p.played, A, played], [p.best, B, f.best]] : [[p.best, A, f.best], [p.played, B, played]];
+    const moves = t.choice ? [] : legalMoves(p.fen);
+    box.append(el("h2", "", l.ask), el("p", "note", (black ? "Vous avez les Noirs" : "Vous avez les Blancs") + "." + (t.trap && !t.choice ? " Attention, il y a un piège." : t.choice ? "" : " Touchez une pièce, puis sa case d'arrivée.")));
+    box.append(board(p.fen, black, t.sel ? { [t.sel]:"#f2cf4e" } : t.hint ? { [p.best.from]:"#f2cf4e" } : null, "Position à résoudre", {
+      coords:true,
+      arrows:t.choice ? two.map(([m, color]) => ({ ...m, color })) : [],
+      dots:t.sel ? moves.filter(m => m.from === t.sel).map(m => m.to) : [],
+      onSquare:t.choice || t.wait ? null : sq => {
+        if(t.sel && moves.some(m => m.from === t.sel && m.to === sq)){
+          const san = sanOf(g.moves, f.ply, { from:t.sel, to:sq });
+          t.sel = null;
+          answer(san);
+        }else{ t.sel = moves.some(m => m.from === sq) ? sq : null; showFaults(); }
       }
-      session.marks[session.n] = t.ok;
-      if(!t.ok && !repeat && session.ids.filter(x => x === f.id).length < 2) session.ids.push(f.id);
-      session.n++;
-      write(DAY_KEY, session);
-      showFaults();
-      scrollTo(0, 0);
-    };
-    box.append(next);
-  }else if(t.choice){
-    two.forEach(([, color, san], i) => {
-      const b = el("button", "btn wide choice"), dot = el("i");
+    }));
+    if(t.wait) box.append(el("p", "note", "Je regarde la suite…"));
+    else if(t.choice) two.forEach(([, color, san]) => {
+      const b = button("btn wide choice", "", () => answer(san)), dot = el("i");
       dot.style.background = color;
-      b.type = "button";
-      const text = describe(p.fen, san);
-      b.append(dot, text[0].toUpperCase() + text.slice(1));
-      b.onclick = () => { end(san === f.best); showFaults(); };
+      b.append(dot, cap(describe(p.fen, san)));
       box.append(b);
     });
-  }else{
-    const say = el("p", "verdict" + (t.missed ? " ko" : ""), t.say || "");
-    say.setAttribute("role", "status");
-    const b = el("button", "btn wide", "Voir la réponse");
-    b.type = "button";
-    b.onclick = () => { end(false); showFaults(); };
-    box.append(say, b);
+    else{
+      const row = el("div", "actions");
+      if(!t.hint) row.append(button("btn", "Indice", () => { t.hint = true; showFaults(); }));
+      row.append(button("btn", "Voir la réponse", () => { t.missed = true; end(false); showFaults(); }));
+      box.append(row);
+    }
+    return box;
   }
+
+  // 2. Un mauvais coup : on regarde pourquoi, puis on réessaie
+  if(t.failed){
+    box.append(el("p", "verdict ko", "Non. Regardez la suite."), player(trimmed(f, t.tried, t.failed), black, noteOf(f, t.tried, t.failed)));
+    const row = el("div", "actions");
+    row.append(button("btn", "Voir la réponse", () => { end(false); showFaults(); }), button("btn primary", "Réessayer", () => { t.failed = null; showFaults(); }));
+    box.append(row);
+    return box;
+  }
+
+  // 3. La réponse, et les autres coups à comparer
+  const views = [[t.other || f.best, "Le bon coup"]];
+  if(t.other) views.push([f.best, "Le meilleur"]);
+  if(t.trap) views.push([t.trap, "Le piège"]);
+  if(played !== t.trap) views.push([played, "En partie"]);
+  const view = views.some(x => x[0] === t.view) ? t.view : views[0][0];
+  box.append(el("p", "verdict " + (t.ok ? "ok" : "ko"), t.ok ? "Bravo !" : t.missed && t.tried ? "Voici pourquoi" : "La réponse"));
+  const tabs = el("div", "turn");
+  views.forEach(([san, label]) => {
+    const b = button("", label, () => { t.view = san; showFaults(); });
+    b.setAttribute("aria-pressed", san === view);
+    tabs.append(b);
+  });
+  const stage = el("div");
+  stage.append(board(p.fen, black, null, "Position", { coords:true }));
+  lineOf(f, view).then(line => stage.replaceChildren(player(trimmed(f, view, line), black, noteOf(f, view, line))))
+    .catch(() => stage.append(el("p", "why", cap(describe(p.fen, view)) + ".")));
+  box.append(tabs, stage, button("btn wide primary", session.n + 1 < session.ids.length || !t.ok ? "Suivante" : "Terminer", () => {
+    const rev = read(REV_KEY, {}), old = rev[f.id] || { box:-1 }, repeat = session.n >= session.size;
+    if(!repeat){
+      const b = t.ok ? Math.min(old.box + 1, GAPS.length - 1) : 0;
+      rev[f.id] = { box:b, due:today() + (t.ok ? GAPS[b] : 1) };
+      write(REV_KEY, rev);
+    }
+    session.marks[session.n] = t.ok;
+    if(!t.ok && !repeat && session.ids.filter(x => x === f.id).length < 2) session.ids.push(f.id);
+    session.n++;
+    write(DAY_KEY, session);
+    showFaults();
+    scrollTo(0, 0);
+  }));
   return box;
 }
 
