@@ -106,6 +106,12 @@ export function positionAt(sans, ply, best){
 // Coups permis dans une position : [{ from, to }]
 export const legalMoves = fen => new Chess(fen).moves({ verbose:true }).map(m => ({ from:m.from, to:m.to }));
 
+// Joue un coup choisi par la personne, sans aucun calcul
+export function tryMove(fen, move){
+  const g = new Chess(fen), m = g.move({ ...move, promotion:"q" });
+  return { fen:g.fen(), from:m.from, to:m.to, color:m.color, text:describe(fen, m.san) };
+}
+
 // Un coup en toutes lettres : « la dame prend la tour en h8 »
 const NAMES = { p:["le", "pion"], n:["le", "cavalier"], b:["le", "fou"], r:["la", "tour"], q:["la", "dame"], k:["le", "roi"] };
 export function describe(fen, san){
