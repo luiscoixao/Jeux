@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="18" />
+<meta name="version" content="19" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -110,7 +110,7 @@ tr:last-child td{ border-bottom:0; }
 .key{ display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; }
 .key + span{ margin-right:16px; }
 
-.coord{ font:700 .2px var(--round); fill:#26241f; opacity:.75; }
+.coord{ font:700 .34px var(--round); text-anchor:middle; fill:var(--muted); }
 .move{ margin-top:8px !important; }
 #detail .key, .quiz .key{ margin-right:8px; }
 
@@ -139,6 +139,7 @@ tr:last-child td{ border-bottom:0; }
 .player .n{ font-size:14px; font-weight:700; color:var(--muted); margin-top:12px; }
 .player .go{ display:block; width:100%; text-align:left; font-size:17px; font-weight:400; line-height:1.4; color:inherit; padding:8px 6px; border-radius:10px; }
 .player .go[aria-current]{ background:var(--panel); }
+.habit{ margin-top:12px; padding:10px 14px; border-left:4px solid var(--green); background:var(--panel); border-radius:0 10px 10px 0; font-size:16px; line-height:1.4; }
 .look ~ div > *{ margin-top:12px; }
 .player{ scroll-margin-top:60px; }
 .look{ display:flex; align-items:center; gap:10px; margin:10px 0; }
@@ -248,7 +249,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, describe, follow, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting } from "./chessplay/analyse.js?v=18";
+import { accuracy, ahead, analyse, describe, follow, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting } from "./chessplay/analyse.js?v=19";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -338,9 +339,10 @@ const day = g => new Date(g.end * 1000).toLocaleDateString("fr-FR", {day:"numeri
 const RESULT = {win:"Gagnée", loss:"Perdue", draw:"Nulle"};
 
 /* ---------- Échiquier ---------- */
+const EDGE = .4;   // marge des chiffres et des lettres
 // marks : { e4:"couleur" } ; l'échiquier est tourné du côté du joueur
 function board(fen, black, marks, label, { arrows = [], dots = [], coords = false, onSquare = null } = {}){
-  const s = svg("svg", { viewBox:"0 0 8 8", class:"board", role:"img", "aria-label":label });
+  const s = svg("svg", { viewBox:coords ? -EDGE + " 0 " + (8 + EDGE) + " " + (8 + EDGE) : "0 0 8 8", class:"board", role:"img", "aria-label":label });
   s.append(svg("rect", { width:8, height:8, fill:"var(--sq-light)" }));
   let d = "";
   for(let y = 0; y < 8; y++) for(let x = (y + 1) % 2; x < 8; x += 2) d += "M" + x + " " + y + "h1v1h-1z";
@@ -366,8 +368,8 @@ function board(fen, black, marks, label, { arrows = [], dots = [], coords = fals
       e.textContent = t;
       s.append(e);
     };
-    text(.05, i + .22, black ? i + 1 : 8 - i);
-    text(i + .85, 7.95, "abcdefgh"[black ? 7 - i : i]);
+    text(-EDGE / 2, i + .62, black ? i + 1 : 8 - i);
+    text(i + .5, 8 + EDGE - .07, "abcdefgh"[black ? 7 - i : i]);
   }
   dots.forEach(sq => { const [x, y] = spot(sq); s.append(svg("circle", { cx:x + .5, cy:y + .5, r:.17, fill:"#f2cf4e", stroke:"#26241f", "stroke-width":.03 })); });
   arrows.forEach(({ from, to, color }) => {
@@ -379,8 +381,8 @@ function board(fen, black, marks, label, { arrows = [], dots = [], coords = fals
   if(onSquare){
     s.style.cursor = "pointer";
     s.addEventListener("click", e => {
-      const r = s.getBoundingClientRect(), n = v => Math.max(0, Math.min(7, Math.floor(v * 8)));
-      const x = n((e.clientX - r.left) / r.width), y = n((e.clientY - r.top) / r.height), [cx, cy] = at(x, y);
+      const r = s.getBoundingClientRect(), m = coords ? EDGE : 0, n = v => Math.max(0, Math.min(7, Math.floor(v)));
+      const x = n((e.clientX - r.left) / r.width * (8 + m) - m), y = n((e.clientY - r.top) / r.height * (8 + m)), [cx, cy] = at(x, y);
       onSquare("abcdefgh"[cx] + (8 - cy));
     });
   }
@@ -758,6 +760,8 @@ function showLevel(){
     if(done.length >= 3) p.append(el("p", "note", "Précision moyenne : " + Math.round(mean(done.map(g => reports[g.id].me.acc))) + " % sur " + done.length + " parties analysées."));
     box.append(p);
   });
+  const p = progress();
+  if(p) box.append(p);
   const m = mistakes();
   if(m.games.length >= 5 && m.list.length) box.append(profile(m.games, m.list));
   if(!all.length) box.append(el("p", "note", "Votre niveau s'affichera dès que vos parties seront chargées."));
@@ -859,6 +863,7 @@ function showFaults(){
     b.onclick = () => queue.length ? [...queue].forEach(unqueue) : enqueue(all.slice(0, 20));
     parts.push(b);
   }
+  if(queue.length) parts.unshift(el("h2", "", "Séance du jour"), el("p", "note", "J'analyse vos parties. Vos exercices arrivent juste après."));
   if(!list.length){
     if(!queue.length) parts.unshift(el("h2", "", "Séance du jour"), el("p", "note", "Vos erreurs deviennent vos exercices."));
     box.replaceChildren(...parts);
@@ -876,15 +881,15 @@ function showFaults(){
   const good = drills.filter((f, i) => checked[f.id] && !drills.slice(0, i).some(o => checked[o.id] && o.g === f.g && o.best === f.best));
   const user = $("user").value.trim().toLowerCase(), find = id => good.find(f => f.id === id);
   session ||= read(DAY_KEY, null);
-  if(!session || session.day !== today() || session.user !== user) newSession(good);
-  if(session.ids.some(id => !find(id))){   // parties sorties des 20 dernières
+  if(!queue.length && (!session || session.day !== today() || session.user !== user || !session.ids.length)) newSession(good);
+  if(!queue.length && session.ids.some(id => !find(id))){   // parties sorties des 20 dernières
     session.marks = session.marks.filter((m, i) => find(session.ids[i]));
     session.size = session.ids.slice(0, session.size).filter(find).length;
     session.n = session.ids.slice(0, session.n).filter(find).length;
     session.ids = session.ids.filter(find);
     if(!session.ids.length) newSession(good);
   }
-  const f = find(session.ids[session.n]);
+  const f = session && find(session.ids[session.n]);
   if(good.length && !queue.length) parts.unshift(f ? quiz(f) : summary(good));
 
   const links = el("div", "links");
@@ -906,12 +911,25 @@ function showFaults(){
   box.replaceChildren(...parts);
 }
 
+// Le réflexe à garder en partie, selon le genre d'erreur
+const SAFE = "Avant de jouer, regardez ce que l'adversaire pourra prendre après votre coup.";
+const HABITS = {
+  take:"Avant de jouer, regardez toutes vos prises, puis ce que l'adversaire peut répondre.",
+  save:SAFE, safe:SAFE,
+  mate:"Avant de jouer, essayez tous vos échecs : l'un d'eux mène peut-être au mat.",
+  threat:"Avant de jouer, cherchez les échecs que l'adversaire pourra vous donner.",
+  fork:"Avant de jouer, vérifiez qu'une pièce adverse ne pourra pas en attaquer deux à la fois."
+};
+
 function summary(list){
-  const rev = read(REV_KEY, {}), known = list.filter(f => rev[f.id] && rev[f.id].box >= 3).length, d = el("div", "done");
+  const rev = read(REV_KEY, {}), back = list.filter(f => rev[f.id] && rev[f.id].due === today() + 1).length, d = el("div", "done");
   const first = session.marks.slice(0, session.size);
-  d.append(el("h3", "", "Séance terminée"), el("div", "num", first.filter(Boolean).length + "/" + first.length), el("p", "note", known + (known > 1 ? " positions acquises sur " : " position acquise sur ") + list.length));
+  d.append(el("h3", "", "Séance terminée"), el("div", "num", first.filter(Boolean).length + "/" + first.length));
+  if(back) d.append(el("p", "note", back > 1 ? back + " positions reviennent demain" : "1 position revient demain"));
   const wrap = el("div", "quiz"), more = pick(list, session.used).length;
   wrap.append(d);
+  const habits = [...new Set(session.ids.slice(0, session.size).filter((_, i) => !session.marks[i]).map(id => list.find(f => f.id === id)).filter(Boolean).map(f => HABITS[lessonOf(f).kind]))].slice(0, 2);
+  if(habits.length) wrap.append(block("Dans vos prochaines parties", ...habits.map(h => el("p", "habit", h))));
   if(more){
     const b = el("button", "btn wide primary", "Encore " + plural(more, "position"));
     b.type = "button";
@@ -1120,7 +1138,9 @@ function quiz(f){
   lineOf(f, view).then(line => stage.replaceChildren(player(trimmed(f, view, line), black, noteOf(f, view, line))))
     .catch(() => stage.append(el("p", "why", cap(describe(p.fen, view)) + ".")));
   const more = button("btn wide", "Voir 3 coups d'avance", () => lookAhead(g, f.ply, view, stage, more));
-  box.append(tabs, stage, more, button("btn wide primary", session.n + 1 < session.ids.length || !t.ok ? "Suivante" : "Terminer", () => {
+  box.append(tabs, stage);
+  if(!t.ok) box.append(el("p", "habit", HABITS[l.kind]));
+  box.append(el("p", "note", "Votre partie contre " + g.opp.username + ", coup " + (Math.floor(f.ply / 2) + 1) + "."), more, button("btn wide primary", session.n + 1 < session.ids.length || !t.ok ? "Suivante" : "Terminer", () => {
     const rev = read(REV_KEY, {}), old = rev[f.id] || { box:-1 }, repeat = session.n >= session.size;
     if(!repeat){
       const b = t.ok ? Math.min(old.box + 1, GAPS.length - 1) : 0;
@@ -1135,6 +1155,21 @@ function quiz(f){
     scrollTo(0, 0);
   }));
   return box;
+}
+
+// Les dernières parties comparées aux précédentes. Moins de 5 d'écart : c'est du hasard
+function progress(){
+  const games = all.filter(complete), n = Math.min(10, Math.floor(games.length / 2));
+  if(n < 6) return null;
+  const rate = l => Math.round(100 * l.reduce((s, g) => s + reports[g.id].faults.length, 0) / l.reduce((s, g) => s + Math.floor((g.moves.length + (g.color === "white" ? 1 : 0)) / 2), 0));
+  const now = rate(games.slice(0, n)), before = rate(games.slice(n, 2 * n)), gap = now - before;
+  const box = el("div", "duel");
+  [["", "Les " + n + " d'avant", before], ["me", "Vos " + n + " dernières", now]].forEach(([cls, name, v]) => {
+    const d = el("div", cls);
+    d.append(el("p", "", name), el("div", "num", v), el("p", "note", "erreurs / 100 coups"));
+    box.append(d);
+  });
+  return block("Mes progrès", el("p", "note", gap <= -5 ? "Vous faites moins d'erreurs." : gap >= 5 ? "Vous faites plus d'erreurs en ce moment." : "C'est stable : l'écart est trop petit pour conclure."), box);
 }
 
 // Où les erreurs arrivent : pour 100 coups joués
@@ -1195,6 +1230,7 @@ function fail(e){
     : "Chess.com ne répond pas. Vérifiez la connexion et réessayez.", true);
 }
 
+let loaded = 0;
 async function start(){
   const user = $("user").value.trim().toLowerCase();
   if(!user){ message("Indiquez votre pseudo Chess.com.", true); return; }
@@ -1217,6 +1253,11 @@ async function start(){
     return;
   }
   await showMore(user, id);
+  if(id !== run) return;
+  loaded = Date.now();
+  // Les parties qui viennent de finir s'analysent toutes seules
+  const fresh = all.slice(0, 10).filter(g => !complete(g));
+  if(fresh.length && fresh.length <= 3 && all.filter(complete).length >= 3) enqueue(fresh);
   $("more").onclick = () => showMore(user, id);
 }
 
@@ -1246,7 +1287,12 @@ async function checkVersion(){
   }catch(e){}
 }
 checkVersion();
-document.addEventListener("visibilitychange", () => { if(!document.hidden) checkVersion(); });
+document.addEventListener("visibilitychange", () => { 
+  if(document.hidden) return;
+  checkVersion();
+  // Rouverte après une demi-heure : on va chercher les nouvelles parties
+  if(loaded && Date.now() - loaded > 18e5 && tab === "list" && !current && !scanOpen && !queue.length) start();
+});
 
 let saved = "";
 try{ saved = localStorage.getItem(USER_KEY) || ""; }catch(e){}
