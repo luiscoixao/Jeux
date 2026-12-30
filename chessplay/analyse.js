@@ -29,9 +29,9 @@ export function closeEngine(){
 }
 
 // Évaluation en centipions du point de vue des Blancs, bornée à ±1000
-async function evaluate(uci, whiteToMove){
+async function evaluate(uci, whiteToMove, fen){
   let cp = 0, mate = 0, line = [];
-  const best = await send(["position startpos" + (uci.length ? " moves " + uci.join(" ") : ""), "go nodes " + NODES], "bestmove", l => {
+  const best = await send(["position " + (fen ? "fen " + fen : "startpos") + (uci.length ? " moves " + uci.join(" ") : ""), "go nodes " + NODES], "bestmove", l => {
     const m = l.match(/ score (cp|mate) (-?\d+)(?! (?:upper|lower)bound)/);
     if(m){
       mate = m[1] === "mate" ? Math.sign(m[2]) : 0;
@@ -140,8 +140,10 @@ function tally(won, lost){
 }
 
 // Trois coups d'avance : le meilleur coup de chaque camp, recalculé à chaque fois. san : premier coup imposé, sinon le meilleur
+// sans : les coups de la partie, ou une position (FEN) avec ply = 0
 export const ahead = (sans, ply, me, san) => alone(async () => {
-  const g = new Chess(), steps = [], won = [], lost = [];
+  const start = typeof sans === "string" ? sans : null, g = start ? new Chess(start) : new Chess(), steps = [], won = [], lost = [];
+  if(start && g.isAttacked(g.findPiece({ type:"k", color:g.turn() === "w" ? "b" : "w" })[0], g.turn())) throw new Error("position impossible");
   for(let i = 0; i < ply; i++) g.move(sans[i]);
   const uci = g.history({ verbose:true }).map(h => h.from + h.to + (h.promotion || ""));
   let promoted = false, r = null;
@@ -150,7 +152,7 @@ export const ahead = (sans, ply, me, san) => alone(async () => {
     let m = i ? null : san;
     if(!m){
       if(g.isGameOver()) break;
-      r = await evaluate(uci, g.turn() === "w");
+      r = await evaluate(uci, g.turn() === "w", start);
       m = { from:r.best.slice(0, 2), to:r.best.slice(2, 4), promotion:r.best[4] };
       // Après 3 coups chacun, seulement pour finir un échange en cours
       if(i >= 6 && (i >= 12 || r.mate || !steps[i - 1].take || !new Chess(g.fen()).move(m).captured)) break;
@@ -392,4 +394,16 @@ export function proven(l, best, played){
   if(l.kind === "threat") return played.mated && best.win >= 5;
   if(l.kind === "mate") return best.win > 95;
   return best.v >= 0 && (played.v <= -2 || played.mated);
+}
+
+// La position vient-elle d'une de ces parties en cours ? games : [{ fen, pgn }]
+export function inProgress(fen, games){
+  const cells = f => f.split(" ")[0].replace(/\d/g, n => ".".repeat(n)).replace(/\//g, "");
+  const here = cells(fen), gap = f => [...cells(f)].filter((c, i) => c !== here[i]).length;
+  return games.some(g => {
+    if(gap(g.fen) <= 4) return true;          // même position, à un ou deux coups près
+    const c = new Chess();
+    try{ c.loadPgn(g.pgn); }catch(e){ return false; }
+    return c.history().length > 6 && c.history({ verbose:true }).slice(6).some(m => cells(m.after) === here);
+  });
 }
