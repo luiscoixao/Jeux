@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="17" />
+<meta name="version" content="18" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -136,7 +136,16 @@ tr:last-child td{ border-bottom:0; }
 .player ol{ list-style:none; margin:10px 0 0; padding:0; font-size:17px; line-height:1.4; min-height:96px; }
 .player li{ margin-top:6px; }
 .player .sum{ font-family:var(--round); font-size:19px; font-weight:800; margin-top:10px; }
-.player button{ min-height:44px; color:var(--green); font-weight:700; }
+.player .n{ font-size:14px; font-weight:700; color:var(--muted); margin-top:12px; }
+.player .go{ display:block; width:100%; text-align:left; font-size:17px; font-weight:400; line-height:1.4; color:inherit; padding:8px 6px; border-radius:10px; }
+.player .go[aria-current]{ background:var(--panel); }
+.look ~ div > *{ margin-top:12px; }
+.player{ scroll-margin-top:60px; }
+.look{ display:flex; align-items:center; gap:10px; margin:10px 0; }
+.look input{ flex:1; min-width:0; height:44px; padding:0; border:0; background:linear-gradient(var(--raised),var(--raised)) center/100% 6px no-repeat; accent-color:var(--green); }
+.look button{ width:48px; min-height:44px; border-radius:12px; background:var(--panel); font-size:24px; }
+.look button:disabled{ opacity:.35; }
+.player > ol > li > button:not(.go){ min-height:44px; color:var(--green); font-weight:700; }
 .quiz .turn button{ font-size:14px; }
 .quiz .actions{ margin-top:12px; }
 .why{ font-size:18px; line-height:1.4; min-height:52px; }
@@ -239,7 +248,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, analyse, describe, follow, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting } from "./chessplay/analyse.js?v=17";
+import { accuracy, ahead, analyse, describe, follow, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting } from "./chessplay/analyse.js?v=18";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -672,6 +681,9 @@ function showDetail(){
       ...solution(g, ply, r.key.best, false, !r.key.mine)));
   }else parts.push(block("Le tournant", el("p", "note", "Aucune erreur importante dans cette partie.")));
 
+  const first = r.key ? (parseInt(r.key.move, 10) - 1) * 2 + (r.key.move.includes("...") ? 1 : 0) : Math.floor(g.moves.length / 2);
+  parts.push(explorer(g, first));
+
   const t = el("table"), thead = el("thead"), body = el("tbody"), headRow = el("tr");
   ["", "Vous", "Adversaire"].forEach(c => headRow.append(el("th", "", c)));
   thead.append(headRow);
@@ -923,29 +935,84 @@ async function trapOf(f){
   return null;
 }
 
-// Joue une suite sur l'échiquier, un coup après l'autre
-function player(line, black, note){
-  const box = el("div", "player"), stage = el("div"), list = el("ol"), again = el("button", "", "Revoir");
-  list.setAttribute("role", "status");
+// Joue une suite sur l'échiquier, un coup après l'autre.
+// numbered : les coups sont numérotés et se touchent pour revoir la position
+function player(line, black, note, numbered){
+  const box = el("div", "player"), stage = el("div"), list = el("ol"), again = el("button", "", "Revoir"), rows = [];
+  if(!numbered) list.setAttribute("role", "status");
   again.type = "button";
   let timer = 0;
-  const show = n => {
-    const st = line.steps[n], last = n === line.steps.length - 1;
+  const draw = n => {
+    const st = line.steps[n];
     stage.replaceChildren(board(st.fen, black, { [st.to]:"#f2cf4e" }, "Position après le coup", { coords:true, arrows:[{ from:st.from, to:st.to, color:st.mine ? BETTER : PLAYED }] }));
-    const li = el("li", "", (st.mine ? "Vous : " : "Adversaire : ") + st.text + ".");
-    const dot = el("span", "key"); dot.style.background = st.mine ? BETTER : PLAYED;
-    li.prepend(dot);
+    rows.forEach((b, i) => i === n ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current"));
+  };
+  const show = n => {
+    const st = line.steps[n], li = el("li"), dot = el("span", "key"), text = (st.mine ? "Vous : " : "Adversaire : ") + st.text + ".";
+    dot.style.background = st.mine ? BETTER : PLAYED;
+    if(numbered){
+      if(n % 2 === 0 && n <= 6) list.append(el("li", "n", n < 6 ? "Coup " + (n / 2 + 1) : "Fin de l'échange"));
+      const b = el("button", "go");
+      b.type = "button";
+      b.append(dot, text);
+      b.onclick = () => { clearTimeout(timer); while(rows.length < line.steps.length){ show(rows.length); clearTimeout(timer); } draw(n); };
+      rows.push(b);
+      li.append(b);
+    }else li.append(dot, text);
     list.append(li);
-    if(last){
+    draw(n);
+    if(n === line.steps.length - 1){
       const end = [line.text, note].filter(Boolean).join(" ");
       if(end) list.append(el("li", "sum", end));
-      if(line.steps.length > 1) list.append(again);
+      if(line.steps.length > 1){ const l = el("li"); l.append(again); list.append(l); }
     }else timer = setTimeout(() => { if(box.isConnected) show(n + 1); }, 1700);
   };
-  again.onclick = () => { clearTimeout(timer); list.replaceChildren(); show(0); };
+  again.onclick = () => { clearTimeout(timer); list.replaceChildren(); rows.length = 0; show(0); };
   box.append(stage, list);
   show(0);
   return box;
+}
+
+// Trois coups d'avance depuis une position d'une partie terminée
+const futures = {};
+const futureOf = (g, ply, san) => futures[g.id + ply + (san || "")] ||= ahead(g.moves, ply, g.color[0], san).catch(e => { delete futures[g.id + ply + (san || "")]; throw e; });
+
+function lookAhead(g, ply, san, stage, b){
+  if(queue.length){ b.after(el("p", "note", "Disponible dès que l'analyse en cours sera finie.")); b.disabled = true; return; }
+  b.disabled = true;
+  b.textContent = "Je calcule…";
+  futureOf(g, ply, san).then(line => {
+    if(!stage.isConnected || !b.isConnected) return;
+    stage.replaceChildren(player(line, g.color === "black", "", true));
+    b.replaceWith(el("p", "note", "Le meilleur coup de chaque camp" + (san ? ", après ce premier coup" : "") + ". Touchez un coup pour revoir la position."));
+    stage.firstChild.scrollIntoView({ block:"start", behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }).catch(() => { b.disabled = false; b.textContent = "Réessayer"; });
+}
+
+// Parcourir la partie et demander la suite depuis n'importe quelle position
+function explorer(g, start){
+  const black = g.color === "black", max = g.moves.length - (legalMoves(g.fen).length ? 0 : 1);
+  const stage = el("div"), info = el("p", "note"), foot = el("div"), nav = el("div", "look"), range = el("input");
+  const arrow = (sign, label, d) => { const b = el("button", "", sign); b.type = "button"; b.setAttribute("aria-label", label); b.onclick = () => go(g.look + d); return b; };
+  const prev = arrow("‹", "Coup précédent", -1), next = arrow("›", "Coup suivant", 1);
+  range.type = "range"; range.min = 0; range.max = max;
+  range.setAttribute("aria-label", "Position dans la partie");
+  range.oninput = () => go(+range.value);
+  const go = ply => {
+    g.look = ply = Math.max(0, Math.min(max, ply));
+    const fen = positionAt(g.moves, ply).fen, mine = fen.split(" ")[1] === g.color[0], san = g.moves[ply];
+    range.value = ply;
+    prev.disabled = !ply; next.disabled = ply === max;
+    stage.replaceChildren(board(fen, black, null, "Position de la partie", { coords:true }));
+    info.textContent = "Coup " + (Math.floor(ply / 2) + 1) + ", " + (mine ? "à vous de jouer." : "à l'adversaire de jouer.") + (san ? " Dans la partie : " + describe(fen, san) + "." : " Fin de la partie.");
+    const b = el("button", "btn wide primary", "Voir 3 coups d'avance");
+    b.type = "button";
+    b.onclick = () => lookAhead(g, ply, null, stage, b);
+    foot.replaceChildren(b);
+  };
+  nav.append(prev, range, next);
+  go(g.look ?? start);
+  return block("3 coups d'avance", stage, nav, info, foot);
 }
 
 // Un bon coup de défense se suffit : dérouler la suite embrouillerait
@@ -1052,7 +1119,8 @@ function quiz(f){
   stage.append(board(p.fen, black, null, "Position", { coords:true }));
   lineOf(f, view).then(line => stage.replaceChildren(player(trimmed(f, view, line), black, noteOf(f, view, line))))
     .catch(() => stage.append(el("p", "why", cap(describe(p.fen, view)) + ".")));
-  box.append(tabs, stage, button("btn wide primary", session.n + 1 < session.ids.length || !t.ok ? "Suivante" : "Terminer", () => {
+  const more = button("btn wide", "Voir 3 coups d'avance", () => lookAhead(g, f.ply, view, stage, more));
+  box.append(tabs, stage, more, button("btn wide primary", session.n + 1 < session.ids.length || !t.ok ? "Suivante" : "Terminer", () => {
     const rev = read(REV_KEY, {}), old = rev[f.id] || { box:-1 }, repeat = session.n >= session.size;
     if(!repeat){
       const b = t.ok ? Math.min(old.box + 1, GAPS.length - 1) : 0;

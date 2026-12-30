@@ -127,6 +127,49 @@ const alone = job => { const r = busy.then(job); busy = r.catch(() => {}); retur
 const ONE = { p:"un pion", n:"un cavalier", b:"un fou", r:"une tour", q:"une dame" };
 const listed = l => l.length > 1 ? l.slice(0, -1).join(", ") + " et " + l[l.length - 1] : l[0];
 
+// Bilan des prises : ce qui s'annule est retiré
+function tally(won, lost){
+  won = [...won]; lost = [...lost];
+  for(const c of [...won]){ const k = lost.indexOf(c); if(k >= 0){ lost.splice(k, 1); won.splice(won.indexOf(c), 1); } }
+  const sum = l => l.reduce((s, c) => s + VALUE[c], 0), v = sum(won) - sum(lost);
+  const names = l => listed([..."qrbnp"].filter(c => l.includes(c)).map(c => { const n = l.filter(x => x === c).length; return n === 1 ? ONE[c] : ["deux", "trois", "quatre"][n - 2] + " " + NAMES[c][1] + "s"; }));
+  const text = v > 0 ? "Vous gagnez " + names(won) + (lost.length ? " contre " + names(lost) : "") + "."
+    : v < 0 ? "Vous perdez " + names(lost) + (won.length ? " contre " + names(won) : "") + "."
+    : won.length ? "Vous échangez " + names(lost) + " contre " + names(won) + "." : "";
+  return { v, text };
+}
+
+// Trois coups d'avance : le meilleur coup de chaque camp, recalculé à chaque fois. san : premier coup imposé, sinon le meilleur
+export const ahead = (sans, ply, me, san) => alone(async () => {
+  const g = new Chess(), steps = [], won = [], lost = [];
+  for(let i = 0; i < ply; i++) g.move(sans[i]);
+  const uci = g.history({ verbose:true }).map(h => h.from + h.to + (h.promotion || ""));
+  let promoted = false, r = null;
+  await openEngine();
+  for(let i = 0; ; i++){
+    let m = i ? null : san;
+    if(!m){
+      if(g.isGameOver()) break;
+      r = await evaluate(uci, g.turn() === "w");
+      m = { from:r.best.slice(0, 2), to:r.best.slice(2, 4), promotion:r.best[4] };
+      // Après 3 coups chacun, seulement pour finir un échange en cours
+      if(i >= 6 && (i >= 12 || r.mate || !steps[i - 1].take || !new Chess(g.fen()).move(m).captured)) break;
+    }
+    const before = g.fen(), d = g.move(m);
+    uci.push(d.from + d.to + (d.promotion || ""));
+    if(d.captured) (d.color === me ? won : lost).push(d.captured);
+    if(d.promotion) promoted = true;
+    steps.push({ fen:g.fen(), from:d.from, to:d.to, mine:d.color === me, take:!!d.captured, text:describe(before, d.san) });
+  }
+  if(g.isCheckmate()) return { steps, text:g.turn() === me ? "Vous êtes mat." : "Vous gagnez la partie." };
+  if(g.isGameOver()) return { steps, text:"La partie est nulle." };
+  if(r.mate) return { steps, text:(r.mate > 0) === (g.turn() === me) ? "Le mat est forcé pour vous." : "Vous ne pouvez plus éviter le mat." };
+  const w = winPct(r.cp), win = me === "w" ? w : 100 - w;
+  const state = win >= 80 ? "Vous êtes nettement mieux." : win >= 60 ? "Vous êtes un peu mieux." : win > 40 ? "La position est équilibrée."
+    : win > 20 ? "Votre adversaire est un peu mieux." : "Votre adversaire est nettement mieux.";
+  return { steps, text:[promoted ? "" : tally(won, lost).text, state].filter(Boolean).join(" ") };
+});
+
 // Ce qui se passe après un coup : les coups suivants, jusqu'à ce que les prises s'arrêtent, et le bilan
 export const follow = (sans, ply, san) => alone(async () => {
   const g = new Chess(), steps = [], won = [], lost = [];
@@ -159,14 +202,11 @@ export const follow = (sans, ply, san) => alone(async () => {
       push(line[i].san);
     }
   }else if(g.isDraw()) win = 50;
-  for(const c of [...won]){ const k = lost.indexOf(c); if(k >= 0){ lost.splice(k, 1); won.splice(won.indexOf(c), 1); } }
-  const sum = l => l.reduce((s, c) => s + VALUE[c], 0), names = l => listed([..."qrbnp"].filter(c => l.includes(c)).map(c => { const n = l.filter(x => x === c).length; return n === 1 ? ONE[c] : ["deux", "trois", "quatre"][n - 2] + " " + NAMES[c][1] + "s"; })), v = sum(won) - sum(lost);
+  const { v, text:gain } = tally(won, lost);
   let text = "";
   if(g.isCheckmate()) text = g.turn() === me ? "Vous êtes mat." : "Vous gagnez la partie.";
   else if(mate) text = mate > 0 ? "Le mat est forcé." : "Vous allez vous faire mater.";
-  else if(v > 0) text = "Vous gagnez " + names(won) + (lost.length ? " contre " + names(lost) : "") + ".";
-  else if(v < 0) text = "Vous perdez " + names(lost) + (won.length ? " contre " + names(won) : "") + ".";
-  else if(won.length) text = "Vous échangez " + names(lost) + " contre " + names(won) + ".";
+  else text = gain;
   return { steps, win, v, text, sure, mated:g.isCheckmate() && g.turn() === me };
 });
 
