@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="22" />
+<meta name="version" content="23" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -34,6 +34,9 @@ main{ padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
 
 header{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding-top:calc(env(safe-area-inset-top) + 14px); padding-bottom:14px; }
 header h1{ font-size:28px; font-weight:800; letter-spacing:-.01em; }
+#sync{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:8px; }
+#syncNow{ min-height:44px; padding:0 4px; color:var(--green); font-size:16px; font-weight:700; }
+#syncNow:disabled{ opacity:.5; }
 #account{ min-height:44px; padding:0 14px; border-radius:22px; background:var(--panel); font-size:15px; font-weight:600; max-width:55vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #form{ background:var(--panel); border-radius:16px; padding:14px; margin-bottom:14px; }
 #form label{ display:block; font-size:14px; color:var(--muted); margin-bottom:6px; }
@@ -213,6 +216,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
     <label class="btn primary wide" id="scan" for="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.600 2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.400L15 4zm3 4.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zm0 2a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z"/></svg>Partir d'une image</label>
     <input type="file" id="photo" accept="image/*" />
     <button class="btn wide hidden" id="batch" type="button"></button>
+    <div id="sync" class="hidden"><p class="note" id="syncNote" role="status"></p><button id="syncNow" type="button">Actualiser</button></div>
     <ul id="games"></ul>
     <button class="btn wide hidden" id="more" type="button">Parties plus anciennes</button>
   </section>
@@ -257,7 +261,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=22";
+import { accuracy, ahead, analyse, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=23";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -281,8 +285,9 @@ function message(text, err){
   $("message").className = err ? "err" : "";
 }
 
-async function getJSON(url){
-  const r = await fetch(url);
+// fresh : redemande à Chess.com au lieu de reprendre la copie gardée par le téléphone
+async function getJSON(url, fresh){
+  const r = await fetch(url, fresh ? { cache:"no-cache" } : {});
   if(!r.ok) throw Object.assign(new Error("HTTP " + r.status), {status:r.status});
   return r.json();
 }
@@ -417,7 +422,7 @@ function solution(g, ply, best, found, theirs){
 }
 
 /* ---------- Liste des parties ---------- */
-function addGame(g){
+function addGame(g, top){
   const li = el("li");
   g.row = el("button", "game");
   g.row.type = "button";
@@ -432,8 +437,8 @@ function addGame(g){
   g.row.append(board(g.fen, g.color === "black", null, "Position finale"), info, end);
   g.row.onclick = () => openGame(g);
   li.append(g.row);
-  $("games").append(li);
-  all.push(g);
+  if(top){ $("games").prepend(li); all.unshift(g); }
+  else{ $("games").append(li); all.push(g); }
   refresh(g);
   showStatus(g);
 }
@@ -489,6 +494,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   if(tab === "level") showLevel();
   if(tab === "train") showFaults();
   show();
+  autoSync(3e4);
   scrollTo(0, 0);
 });
 
@@ -1290,13 +1296,13 @@ async function showMore(user, id){
   try{
     while(waiting.length < PAGE && archives.length){
       message("Chargement des parties…");
-      const month = await getJSON(archives[archives.length - 1]);
+      const month = await getJSON(archives[archives.length - 1], archives[archives.length - 1] === newest);
       if(id !== run) return;
       archives.pop();
       waiting.push(...month.games.map(g => readGame(g, user)).filter(Boolean).sort((a, b) => b.end - a.end));
     }
     const batch = waiting.splice(0, PAGE);
-    batch.forEach(addGame);
+    batch.forEach(g => addGame(g));
     shown += batch.length;
     message(shown ? "" : "Aucune partie par correspondance terminée.");
     changed();
@@ -1315,7 +1321,52 @@ function fail(e){
     : "Chess.com ne répond pas. Vérifiez la connexion et réessayez.", true);
 }
 
-let loaded = 0;
+// loaded : dernière actualisation ; newest : dernier mois connu
+let loaded = 0, newest = "", syncing = false;
+function synced(text){
+  loaded = Date.now();
+  $("sync").classList.remove("hidden");
+  $("syncNote").textContent = (text ? text + " " : "") + "Actualisé à " + new Date().toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
+}
+
+// Les parties qui viennent de finir s'analysent toutes seules
+function analyseFresh(){
+  const fresh = all.slice(0, 10).filter(g => !complete(g) && !queue.includes(g));
+  if(fresh.length && fresh.length <= 3 && all.filter(complete).length >= 3) enqueue(fresh);
+}
+
+// Ajoute en haut les parties terminées depuis la dernière fois, sans recharger la liste
+async function sync(manual){
+  if(syncing) return;
+  if(!loaded){ if(/^Chess.com ne/.test($("message").textContent)) start(); return; }   // le premier chargement avait échoué
+  const id = run, user = $("account").textContent.toLowerCase();
+  syncing = true;
+  $("syncNow").disabled = true;
+  if(manual) $("syncNote").textContent = "Actualisation…";
+  try{
+    const list = (await getJSON(API + encodeURIComponent(user) + "/games/archives", true)).archives;
+    // En début de mois, une partie du mois précédent peut encore arriver
+    const from = list.indexOf(newest) - (new Date().getDate() <= 2 ? 1 : 0);
+    const months = list.slice(Math.max(0, from)).filter(m => !archives.includes(m)), found = [];
+    for(const m of months) found.push(...(await getJSON(m, true)).games);
+    if(id !== run) return;
+    newest = list[list.length - 1] || "";
+    const known = new Set([...all, ...waiting].map(g => g.id));
+    const add = found.map(g => readGame(g, user)).filter(g => g && !known.has(g.id)).sort((a, b) => a.end - b.end);
+    add.forEach(g => addGame(g, true));
+    synced(add.length ? (add.length > 1 ? add.length + " nouvelles parties." : "1 nouvelle partie.") : manual ? "Aucune nouvelle partie." : "");
+    if(add.length){ shown += add.length; message(""); changed(); analyseFresh(); }
+  }catch(e){
+    if(id === run && manual) $("syncNote").textContent = e.status === 429 ? "Trop de demandes. Réessayez dans une minute." : "Chess.com ne répond pas. Réessayez.";
+  }finally{
+    syncing = false;
+    $("syncNow").disabled = false;
+  }
+}
+$("syncNow").onclick = () => sync(true);
+const autoSync = wait => { if(!document.hidden && tab === "list" && !current && !scanOpen && Date.now() - loaded > wait) sync(); };
+setInterval(() => autoSync(3e5), 6e4);
+
 async function start(){
   const user = $("user").value.trim().toLowerCase();
   if(!user){ message("Indiquez votre pseudo Chess.com.", true); return; }
@@ -1328,21 +1379,22 @@ async function start(){
   $("results").replaceChildren();
   $("games").textContent = "";
   $("more").classList.add("hidden");
+  $("sync").classList.add("hidden");
+  loaded = 0;
   message("Chargement des parties…");
   try{
-    const list = (await getJSON(API + encodeURIComponent(user) + "/games/archives")).archives;
+    const list = (await getJSON(API + encodeURIComponent(user) + "/games/archives", true)).archives;
     if(id !== run) return;
     archives = list;
+    newest = list[list.length - 1] || "";
   }catch(e){
     if(id === run) fail(e);
     return;
   }
   await showMore(user, id);
   if(id !== run) return;
-  loaded = Date.now();
-  // Les parties qui viennent de finir s'analysent toutes seules
-  const fresh = all.slice(0, 10).filter(g => !complete(g));
-  if(fresh.length && fresh.length <= 3 && all.filter(complete).length >= 3) enqueue(fresh);
+  if($("message").className !== "err") synced();
+  analyseFresh();
   $("more").onclick = () => showMore(user, id);
 }
 
@@ -1375,8 +1427,7 @@ checkVersion();
 document.addEventListener("visibilitychange", () => { 
   if(document.hidden) return;
   checkVersion();
-  // Rouverte après une demi-heure : on va chercher les nouvelles parties
-  if(loaded && Date.now() - loaded > 18e5 && tab === "list" && !current && !scanOpen && !queue.length) start();
+  autoSync(3e4);
 });
 
 let saved = "";
