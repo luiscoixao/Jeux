@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="25" />
+<meta name="version" content="26" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -275,7 +275,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, analyseDeep, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=25";
+import { accuracy, ahead, analyse, analyseDeep, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=26";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -337,6 +337,12 @@ function timeClass(g){
 }
 const TYPES = { daily:"Par correspondance", rapid:"Rapide", blitz:"Blitz", bullet:"Bullet" };
 
+// Précision donnée par Chess.com, présente seulement si le bilan de la partie y a été fait
+function officialOf(g, color){
+  const a = g.accuracies, x = a && +a[color], y = a && +a[color === "white" ? "black" : "white"];
+  return x > 0 && y > 0 ? { me:x, opp:y } : null;
+}
+
 function readGame(g, user){
   if(timeClass(g) !== "daily" || g.rules !== "chess" || !g.pgn || !g.end_time || /^\[SetUp "1"\]/m.test(g.pgn)) return null;
   const color = g.white.username.toLowerCase() === user ? "white" : "black";
@@ -344,7 +350,7 @@ function readGame(g, user){
   const moves = movesFromPgn(g.pgn);
   if(!moves.length) return null;
   const result = me.result === "win" ? "win" : DRAWS.includes(me.result) ? "draw" : "loss";
-  return { id:user + "|" + (g.url || g.end_time), color, opp, moves, fen:g.fen || positionAt(moves, moves.length).fen, result, end:g.end_time, rating:me.rating, name:me.username, type:timeClass(g),
+  return { id:user + "|" + (g.url || g.end_time), color, opp, moves, fen:g.fen || positionAt(moves, moves.length).fen, result, end:g.end_time, rating:me.rating, name:me.username, type:timeClass(g), official:officialOf(g, color),
     reason: REASONS[result === "win" ? opp.result : me.result] || "" };
 }
 
@@ -461,7 +467,7 @@ function showStatus(g){
   const r = reports[g.id];
   if(queue[0] === g && g.bar) g.status.replaceChildren(g.bar);
   else if(queue.includes(g)) g.status.textContent = "En attente";
-  else if(r) g.status.textContent = r.me ? "Précision " + Math.round(r.me.acc) + " %" : "Analysée";
+  else if(r) g.status.textContent = g.official ? "Précision " + Math.round(g.official.me) + " %" : r.me ? "Précision estimée " + Math.round(r.me.acc) + " %" : "Analysée";
   else if(queue[0] === g && g.bar) g.status.replaceChildren(g.bar);
   else g.status.textContent = queue.includes(g) ? "En attente" : g.failed ? "Analyse interrompue" : "Pas encore analysée";
 }
@@ -875,15 +881,16 @@ function showDetail(){
   }
 
   // Deux joueurs : précision et classement estimé
-  const marks = ratings(g), duel = el("div", "duel");
-  [["me", g.name, r.me, marks[0]], ["", g.opp.username, r.opp, marks[1]]].forEach(([cls, name, x, mark]) => {
+  const marks = g.official ? [] : ratings(g), duel = el("div", "duel");
+  [["me", g.name, g.official ? { acc:g.official.me } : r.me, marks[0]], ["", g.opp.username, g.official ? { acc:g.official.opp } : r.opp, marks[1]]].forEach(([cls, name, x, mark]) => {
     const d = el("div", cls);
-    d.append(el("p", "", name), el("div", "num", x ? x.acc.toLocaleString("fr-FR") : "–"), el("p", "note", "de précision"));
+    d.append(el("p", "", name), el("div", "num", x ? x.acc.toLocaleString("fr-FR", { maximumFractionDigits:1 }) : "–"), el("p", "note", g.official ? "de précision" : "de précision estimée"));
     if(mark) d.append(el("p", "note", "Classement " + mark));
     duel.append(d);
   });
   parts.push(duel);
-  if(marks[0]) parts.push(el("p", "note", "Classement de cette partie, estimé."));
+  parts.push(el("p", "note", g.official ? "Précision donnée par Chess.com."
+    : "Estimations de l'appli. Pour avoir la précision de Chess.com ici, faites le bilan de cette partie sur Chess.com."));
   parts.push(block(...verdict(g)));
   parts.push(block("Le fil de la partie", curve(r.wins), el("p", "note", "Plus la courbe est haute, meilleure est votre position.")));
 
@@ -910,7 +917,7 @@ function showDetail(){
     body.append(tr);
   });
   t.append(thead, body);
-  parts.push(block("Qualité des coups", t));
+  parts.push(block("Qualité des coups", el("p", "note", "Calcul de l'appli, qui peut différer de celui de Chess.com."), t));
   link.classList.add("primary");
   actions.append(link);
   parts.push(actions);
@@ -938,7 +945,7 @@ function verdict(g){
   if(others.length < 4) return ["Votre niveau habituel", el("p", "note", "Analysez au moins 5 parties de cette cadence pour situer celle-ci.")];
   const usual = mean(others), gap = reports[g.id].me.acc - usual;
   return [gap >= 5 ? "Au-dessus de votre jeu habituel" : gap <= -5 ? "En dessous de votre jeu habituel" : "À votre niveau habituel",
-    el("p", "note", "Précision moyenne de vos autres parties : " + Math.round(usual) + " %.")];
+    el("p", "note", "Estimation de l'appli : " + Math.round(reports[g.id].me.acc) + " % ici, " + Math.round(usual) + " % en moyenne dans vos autres parties.")];
 }
 
 /* ---------- Niveau ---------- */
@@ -1503,10 +1510,17 @@ async function sync(manual){
     if(id !== run) return;
     newest = list[list.length - 1] || "";
     const known = new Set([...all, ...waiting].map(g => g.id));
+    // Bilan fait sur Chess.com depuis la dernière fois : on reprend sa précision
+    let revised = false;
+    for(const raw of found){
+      const g = raw.accuracies && all.find(x => x.id === user + "|" + (raw.url || raw.end_time));
+      if(g && !g.official && (g.official = officialOf(raw, g.color))){ showStatus(g); revised = true; }
+    }
     const add = found.map(g => readGame(g, user)).filter(g => g && !known.has(g.id)).sort((a, b) => a.end - b.end);
     add.forEach(g => addGame(g, true));
     synced(add.length ? (add.length > 1 ? add.length + " nouvelles parties." : "1 nouvelle partie.") : manual ? "Aucune nouvelle partie." : "");
     if(add.length){ shown += add.length; message(""); changed(); analyseFresh(); }
+    else if(revised) changed();
   }catch(e){
     if(id === run && manual) $("syncNote").textContent = e.status === 429 ? "Trop de demandes. Réessayez dans une minute." : "Chess.com ne répond pas. Réessayez.";
   }finally{
