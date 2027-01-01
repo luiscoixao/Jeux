@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="30" />
+<meta name="version" content="31" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -199,7 +199,8 @@ tr:last-child td{ border-bottom:0; }
 .forces li + li{ border-top:1px solid var(--line); }
 .forces li::before{ content:""; position:absolute; left:20px; top:18px; width:7px; height:13px; border:solid var(--green); border-width:0 3px 3px 0; transform:rotate(45deg); }
 .forces b{ display:block; font-family:var(--round); font-size:18px; line-height:1.3; }
-.forces .note{ display:block; margin-top:3px; font-size:15px; line-height:1.4; }
+.forces p{ margin-top:4px; font-size:16px; line-height:1.4; }
+.forces button{ min-height:44px; color:var(--green); font-size:15px; font-weight:700; text-align:left; }
 .bars .worst i{ background:var(--loss); }
 .bars b{ font-family:var(--round); text-align:right; }
 .links{ background:var(--panel); border-radius:16px; overflow:hidden; margin-top:10px; }
@@ -297,7 +298,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, analyseDeep, assess, describe, follow, inCheck, inProgress, legalMoves, lesson, levelFromResults, opponent, positionAt, proven, releaseEngine, sanOf, tempting, tryMove, tryMoveSan } from "./chessplay/analyse.js?v=30";
+import { accuracy, ahead, analyse, analyseDeep, assess, describe, follow, inCheck, inProgress, legalMoves, lesson, levelFromResults, opponent, positionAt, proven, releaseEngine, sanOf, tempting, tryMove, tryMoveSan } from "./chessplay/analyse.js?v=31";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -1559,25 +1560,57 @@ function progress(){
 // Ce qui marche déjà. Chaque ligne n'apparaît que si les parties la prouvent
 function strengths(games, list){
   const rows = [], won = games.filter(g => g.result === "win"), r = g => reports[g.id];
-  const add = (n, text) => rows.push([n, text]);
+  const add = (title, use, g, ply, tip) => rows.push({ title, use, g, ply, tip });
   const ahead = games.filter(g => Math.max(...r(g).wins) >= 80), kept = ahead.filter(g => g.result === "win");
-  if(ahead.length >= 4 && kept.length / ahead.length >= .7) add("Vous savez conclure", kept.length + " fois sur " + ahead.length + ", vous avez gagné après avoir pris un net avantage.");
+  // L'exemple : la partie où l'avantage a été tenu le plus longtemps
+  const since = g => { const w = r(g).wins; let i = w.length - 1; while(i > 0 && w[i - 1] >= 70) i--; return i; };
+  const held = [...kept].sort((a, b) => (r(b).wins.length - since(b)) - (r(a).wins.length - since(a)))[0];
+  if(ahead.length >= 4 && kept.length / ahead.length >= .7)
+    add("Vous savez conclure", "Quand vous êtes devant, échangez des pièces : moins il en reste, plus votre avantage pèse.", held, since(held), "Ici, vous prenez l'avantage et vous ne le lâchez plus. Avancez avec › pour voir comment vous avez conclu.");
   const strong = won.filter(g => g.opp.rating > g.rating).sort((a, b) => b.opp.rating - a.opp.rating);
-  if(strong.length >= 2) add("Vous battez plus fort que vous", strong.length + " victoires contre des joueurs mieux classés. Le plus fort : " + strong[0].opp.username + ", " + strong[0].opp.rating + " Elo.");
-  const back = won.filter(g => Math.min(...r(g).wins) <= 25);
-  if(back.length >= 2) add("Vous ne lâchez pas", back.length + " parties gagnées après avoir été en difficulté.");
-  const better = games.filter(g => r(g).me.acc > r(g).opp.acc);
-  if(games.length >= 8 && better.length / games.length >= .55) add("Vous jouez plus juste que l'adversaire", "C'est le cas dans " + better.length + " parties sur " + games.length + ".");
+  if(strong.length >= 2) add("Vous battez plus fort que vous", "Ne vous laissez pas impressionner par un classement. Jouez vos coups habituels, sans chercher l'exploit.", strong[0], reports[strong[0].id].wins.length >> 1, "Adversaire classé " + strong[0].opp.rating + ", vous " + strong[0].rating + ". Avancez avec › pour revoir comment vous l'avez battu.");
+  const back = won.filter(g => Math.min(...r(g).wins) <= 25).sort((a, b) => Math.min(...r(a).wins) - Math.min(...r(b).wins));
+  if(back.length >= 2) add("Vous ne lâchez pas", "Même en retard, n'abandonnez pas trop tôt. Posez une menace à chaque coup : l'adversaire finit souvent par se tromper.", back[0], r(back[0]).wins.indexOf(Math.min(...r(back[0]).wins)), "Ici, la partie semblait perdue. Avancez avec › pour voir comment vous l'avez retournée.");
   const type = san => /^[NBRQK]/.test(san) ? san[0].toLowerCase() : san[0] === "O" ? "k" : "p", count = {}, bad = {};
   games.forEach(g => g.moves.forEach((san, ply) => { if(ply % 2 === (g.color === "white" ? 0 : 1)) count[type(san)] = (count[type(san)] || 0) + 1; }));
   list.forEach(f => { const t = type(f.g.moves[f.ply]); bad[t] = (bad[t] || 0) + 1; });
   const total = Object.values(count).reduce((a, b) => a + b, 0), clean = t => 1 - (bad[t] || 0) / count[t];
   const top = Object.keys(count).filter(t => count[t] >= 40).sort((a, b) => clean(b) - clean(a))[0];
-  if(top && (1 - clean(top)) <= .75 * list.length / total) add("Vous jouez bien " + { p:"vos pions", n:"vos cavaliers", b:"vos fous", r:"vos tours", q:"votre dame", k:"votre roi" }[top], Math.round(100 * clean(top)) + " % de ces coups sont sans erreur : c'est votre meilleur score.");
+  if(top && (1 - clean(top)) <= .75 * list.length / total) add(...{
+    p:["Vous jouez bien vos pions", "Servez-vous-en pour gagner de l'espace. En finale, poussez un pion que rien n'arrête."],
+    n:["Vous jouez bien vos cavaliers", "Installez-les au centre, sur une case où aucun pion ne peut les chasser."],
+    b:["Vous jouez bien vos fous", "Ouvrez-leur de longues diagonales, et gardez les deux si vous le pouvez."],
+    r:["Vous jouez bien vos tours", "Placez-les sur les colonnes sans pions. Une finale de tours est un bon terrain pour vous."],
+    q:["Vous jouez bien votre dame", "Gardez-la active, mais sortez d'abord cavaliers et fous."],
+    k:["Vous jouez bien votre roi", "Mettez-le à l'abri au début, puis faites-le avancer en finale : il devient une vraie force."]
+  }[top]);
+  const better = games.filter(g => r(g).me.acc > r(g).opp.acc);
+  if(games.length >= 8 && better.length / games.length >= .55) add("Vous jouez plus juste que l'adversaire", "Inutile de forcer : jouez des coups simples et sûrs, et laissez-le se tromper.");
   if(!rows.length) return null;
   const ul = el("ul", "forces");
-  rows.slice(0, 5).forEach(([n, text]) => { const li = el("li"); li.append(el("b", "", n), el("span", "note", text)); ul.append(li); });
-  return block("Mes forces", el("p", "note", "Sur vos " + games.length + " parties analysées."), ul);
+  rows.slice(0, 4).forEach(x => {
+    const li = el("li");
+    li.append(el("b", "", x.title), el("p", "", x.use));
+    if(x.g){
+      const b = el("button", "", "Voir un exemple : contre " + x.g.opp.username);
+      b.type = "button";
+      b.onclick = () => openAt(x.g, x.ply, x.tip);
+      li.append(b);
+    }
+    ul.append(li);
+  });
+  return block("Mes forces", el("p", "note", "Et comment vous en servir dans vos parties."), ul);
+}
+
+// Ouvrir une partie à un moment précis
+function openAt(g, ply, tip){
+  g.look = ply;
+  tab = "list";
+  openGame(g);
+  const look = $("detail").querySelector(".look");
+  if(!look) return;
+  look.parentNode.firstChild.after(el("p", "habit", tip));
+  look.parentNode.scrollIntoView();
 }
 
 // Où les erreurs arrivent : pour 100 coups joués
