@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="28" />
+<meta name="version" content="29" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -147,6 +147,15 @@ tr:last-child td{ border-bottom:0; }
 .quiz .bar i{ flex:1; height:8px; border-radius:4px; background:var(--raised); }
 .quiz .bar i.ok{ background:var(--green); } .quiz .bar i.ko{ background:var(--loss); } .quiz .bar i.now{ background:var(--ivory); }
 .quiz h2{ margin-top:8px; }
+#faults .btn + .note{ margin-top:10px; }
+.kicker{ font-family:var(--round); font-weight:700; font-size:16px; color:var(--muted); }
+.quiz .kicker + .bar{ margin-top:2px; }
+.edge{ height:10px; border-radius:5px; background:var(--raised); overflow:hidden; margin:6px 0 4px; }
+.edge i{ display:block; height:100%; border-radius:5px; background:var(--green); transition:width .3s; }
+.edge i.low{ background:var(--loss); }
+@media (prefers-reduced-motion:reduce){ .edge i{ transition:none; } }
+#faults details summary{ min-height:44px; display:flex; align-items:center; color:var(--green); font-size:16px; font-weight:700; cursor:pointer; list-style:none; }
+#faults details summary::-webkit-details-marker{ display:none; }
 .quiz .choice{ justify-content:flex-start; gap:12px; text-align:left; min-height:56px; margin-top:10px !important; padding:8px 16px; font-size:16px; font-weight:600; }
 .quiz .choice i{ flex:none; width:16px; height:16px; border-radius:50%; }
 .verdict{ font-family:var(--round); font-size:20px; font-weight:800; min-height:28px; }
@@ -285,7 +294,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, analyseDeep, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=28";
+import { accuracy, ahead, analyse, analyseDeep, assess, describe, follow, inCheck, inProgress, legalMoves, lesson, levelFromResults, opponent, positionAt, proven, releaseEngine, sanOf, tempting, tryMove, tryMoveSan } from "./chessplay/analyse.js?v=29";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -1000,6 +1009,7 @@ function showLevel(){
 }
 
 /* ---------- Mes difficultés ---------- */
+// Jamais de thème en 5 lettres : l'appli Lichess de l'iPhone le prend pour un numéro de problème et affiche du code
 const PUZZLES = "https://lichess.org/training/";
 const CAUSES = {
   hang:{ title:"Pièces laissées en prise",
@@ -1013,7 +1023,7 @@ const CAUSES = {
   fork:{ title:"Fourchettes subies",
     links:[["fork","Fourchettes"], ["defensiveMove","Coup défensif"]] },
   tactic:{ title:"Combinaisons non vues",
-    links:[["short","Problèmes en 2 coups"], ["fork","Fourchettes"]] },
+    links:[["mix","Tactiques variées"], ["fork","Fourchettes"]] },
   opening:{ title:"Ouverture imprécise",
     links:[["opening","Ouverture"], ["discoveredAttack","Attaque à la découverte"]] },
   plan:{ title:"Milieu de partie",
@@ -1088,7 +1098,141 @@ function newSession(list, more){
   write(DAY_KEY, session);
 }
 
+/* ---------- Revanche ---------- */
+// Reprendre une position gagnante d'une partie terminée, et cette fois la gagner
+const DUEL_KEY = "chessplay.revanches", HOLD = 12;      // 12 coups sans lâcher l'avantage suffisent
+let duel = null;
+
+// Une position par partie : d'abord les parties perdues alors que l'avantage était net
+function chances(list){
+  const best = {};
+  list.filter(f => reports[f.g.id].wins[f.ply] >= 78).forEach(f => { const o = best[f.g.id]; if(!o || f.loss > o.loss) best[f.g.id] = f; });
+  return Object.values(best).sort((x, y) => (x.g.result === "win") - (y.g.result === "win") || y.loss - x.loss);
+}
+
+function duelCard(list){
+  const all = chances(list), won = read(DUEL_KEY, {}), next = all.find(f => !won[f.id]);
+  if(!all.length) return null;
+  const n = all.filter(f => won[f.id]).length, f = next || all[0], go = el("button", "btn wide", next ? "Prendre ma revanche" : "Rejouer");
+  go.type = "button";
+  go.onclick = () => startDuel(f);
+  return block("Revanche", el("p", "", "Contre " + f.g.opp.username + ", vous aviez un net avantage au coup " + (Math.floor(f.ply / 2) + 1) + (f.g.result === "win" ? "." : f.g.result === "loss" ? ", et vous avez perdu." : ", et la partie a fini nulle.") + " Reprenez la position et gagnez-la."),
+    go, el("p", "note", n + (n > 1 ? " revanches gagnées sur " : " revanche gagnée sur ") + all.length + "."));
+}
+
+async function startDuel(f){
+  const d = duel = { f, start:positionAt(f.g.moves, f.ply).fen, me:f.g.color[0], sans:[], state:null, busy:true, help:0 };
+  showFaults();
+  $("train").scrollIntoView();
+  await duelStep(d, async () => { d.state = await assess(d.start, [], d.me); });
+}
+
+async function duelStep(d, job){
+  d.busy = true; d.error = false; showFaults();
+  try{ await job(); }catch(e){ d.error = true; }
+  d.busy = false;
+  if(duel === d && tab === "train") showFaults();
+}
+
+function duelEnd(d, ok, text){
+  d.end = { ok, text };
+  if(ok){ const won = read(DUEL_KEY, {}); won[d.f.id] = 1; write(DUEL_KEY, won); }
+}
+
+// Mon coup, puis la réponse ; on s'arrête si le coup rend l'avantage
+const duelPlay = (d, san) => duelStep(d, async () => {
+  const before = d.state;
+  const after = await assess(d.start, [...d.sans, san], d.me);
+  d.sans.push(san); d.help = 0; d.sel = null; d.warn = null;
+  d.prev = before; d.state = after;
+  if(after.over) return duelEnd(d, after.over === "win", after.over === "win" ? "Échec et mat. Vous avez gagné." : "Partie nulle : l'adversaire ne peut plus jouer, ou le matériel ne suffit plus.");
+  if(before.win - after.win >= 15){ d.warn = after.best; return; }
+  await duelReply(d);
+});
+
+async function duelReply(d, san){
+  const answer = san || await opponent(d.start, d.sans), after = await assess(d.start, [...d.sans, answer], d.me);
+  d.sans.push(answer); d.warn = null; d.state = after;
+  const mine = Math.ceil(d.sans.length / 2);
+  if(after.over) duelEnd(d, false, after.over === "loss" ? "Vous êtes mat." : "Partie nulle.");
+  else if(after.win < 40) duelEnd(d, false, "L'avantage est passé à l'adversaire.");
+  else if(mine >= HOLD && after.win >= 85 && !d.free) duelEnd(d, true, "Vous avez gardé un net avantage pendant " + HOLD + " coups.");
+}
+
+function duelBack(d){
+  d.sans = d.sans.slice(0, d.warn || d.sans.length % 2 ? -1 : -2);
+  d.end = d.warn = d.sel = null; d.help = 0;
+  duelStep(d, async () => { d.state = await assess(d.start, d.sans, d.me); });
+}
+
+function duelView(d){
+  const box = el("div", "quiz"), black = d.me === "b", g = d.f.g, st = d.state;
+  const button = (cls, label, go) => { const b = el("button", cls, label); b.type = "button"; b.onclick = go; return b; };
+  const leave = () => { duel = null; showFaults(); scrollTo(0, 0); };
+  box.append(button("back", "‹ Progresser", leave), el("h2", "", "Revanche contre " + g.opp.username));
+  const win = st ? st.win : 100, bar = el("div", "edge"), fill = el("i");
+  fill.style.width = Math.max(3, win) + "%";
+  if(win < 70) fill.className = "low";
+  bar.append(fill);
+  box.append(el("p", "note", "Votre avantage : " + (!st ? "…" : win >= 85 ? "très net" : win >= 70 ? "net" : win >= 55 ? "léger" : win >= 45 ? "aucun" : "perdu")), bar);
+
+  // Le dernier coup joué, et la menace si l'on vient de se tromper
+  const n = d.sans.length, fen = st ? st.fen : d.start, moves = d.busy || d.end || d.warn ? [] : legalMoves(fen), arrows = [];
+  const pos = (sans) => { let f = d.start; for(const s of sans) f = tryMoveSan(f, s).fen; return f; };
+  const last = n ? tryMoveSan(pos(d.sans.slice(0, -1)), d.sans[n - 1]) : null;
+  if(d.warn){ const m = tryMoveSan(fen, d.warn); arrows.push({ from:m.from, to:m.to, color:PLAYED }); }
+  else if(d.help && st && st.best){ const m = tryMoveSan(fen, st.best); if(d.help > 1) arrows.push({ from:m.from, to:m.to, color:BETTER }); else d.mark = m.from; }
+  else if(last) arrows.push({ from:last.from, to:last.to, color:last.color === d.me ? BETTER : PLAYED });
+  box.append(board(fen, black, d.sel ? { [d.sel]:"#f2cf4e" } : d.help === 1 && !d.warn ? { [d.mark]:"#f2cf4e" } : null, "Position à gagner", {
+    coords:true, arrows,
+    dots:d.sel ? [...new Set(moves.filter(m => m.from === d.sel).map(m => m.to))] : [],
+    onSquare:!moves.length ? null : sq => {
+      if(d.sel && moves.some(m => m.from === d.sel && m.to === sq)) duelPlay(d, tryMove(fen, { from:d.sel, to:sq }).san);
+      else{ d.sel = moves.some(m => m.from === sq) ? sq : null; showFaults(); }
+    }
+  }));
+  const say = el("p", "note");
+  say.setAttribute("role", "status");
+  box.append(say);
+  if(d.error){
+    say.textContent = "Le calcul s'est arrêté.";
+    box.append(button("btn wide primary", "Reprendre", () => duelStep(d, async () => { if(n % 2) await duelReply(d); else d.state = await assess(d.start, d.sans, d.me); })));
+  }else if(d.end){
+    const c = el("div", "done");
+    c.append(el("h3", "", d.end.ok ? "Revanche gagnée !" : "Avantage perdu"), el("p", "note", d.end.text));
+    say.remove();
+    box.append(c);
+    const row = el("div", "actions");
+    if(!d.end.ok){
+      row.append(button("btn", "Annuler le coup", () => duelBack(d)), button("btn primary", "Recommencer", () => startDuel(d.f)));
+      box.append(row);
+    }else{
+      if(!st.over) row.append(button("btn", "Jusqu'au mat", () => { d.end = null; d.free = true; showFaults(); }));
+      row.append(button("btn primary", "Terminer", leave));
+      box.append(row);
+    }
+  }else if(d.warn && !d.busy){
+    say.remove();
+    box.append(el("p", "verdict ko", win < 45 ? "Attention, ce coup perd votre avantage." : "Attention, ce coup rend une partie de l'avantage."), el("p", "", "L'adversaire peut jouer : " + describe(fen, d.warn) + "."));
+    const row = el("div", "actions");
+    row.append(button("btn", "Continuer", () => duelStep(d, () => duelReply(d, d.warn))), button("btn primary", "Annuler le coup", () => duelBack(d)));
+    box.append(row);
+  }else{
+    say.textContent = d.busy ? (n % 2 || n ? "L'adversaire réfléchit…" : "Je prépare la position…")
+      : (last ? "Adversaire : " + last.text + "." + (inCheck(fen) ? " Vous êtes en échec : protégez votre roi." : " À vous.") : (inCheck(fen) ? "Vous êtes en échec : protégez votre roi." : "À vous de jouer.") + " Gardez votre avantage jusqu'au mat, ou pendant " + HOLD + " coups.")
+        + (d.help ? " Indice : " + (d.help > 1 ? describe(fen, st.best) + "." : "jouez la pièce en jaune.") : "");
+    const row = el("div", "actions"), hint = button("btn", d.help ? "Voir le coup" : "Indice", () => { d.help = Math.min(2, d.help + 1); d.sel = null; showFaults(); }), back = button("btn", "Annuler le coup", () => duelBack(d));
+    hint.disabled = d.busy || d.help > 1; back.disabled = d.busy || n < 2;
+    row.append(back, hint);
+    box.append(row);
+  }
+  return box;
+}
+
 function showFaults(){
+  if(duel && !all.includes(duel.f.g)) duel = null;       // changement de joueur
+  $("daily").classList.toggle("hidden", !!duel);
+  if(duel){ $("faults").replaceChildren(duelView(duel)); return; }
   showDaily();
   const box = $("faults"), { list, groups } = mistakes(), drills = list.filter(lessonOf), parts = [], left = all.slice(0, 20).filter(g => !complete(g));
   if(queue.length || left.length){
@@ -1139,9 +1283,11 @@ function showFaults(){
     themes.push(theme);
     row(CAUSES[k].title, plural(l.length, "erreur") + ". Exercice : " + label.toLowerCase(), PUZZLES + theme);
   });
-  const lead = list.filter(x => reports[x.g.id].wins[x.ply] >= 75).sort((x, y) => y.loss - x.loss)[0];
-  if(lead) row("Gagner une position gagnée", "Contre l'ordinateur, vous avez les " + (lead.g.color === "white" ? "Blancs" : "Noirs"), "https://lichess.org/?fen=" + positionAt(lead.g.moves, lead.ply).fen.replace(/ /g, "_") + "#ai");
-  parts.push(block("Sur Lichess", links));
+  const card = !queue.length && duelCard(list);
+  if(card) parts.push(card);
+  const more = el("details", "block");
+  more.append(el("summary", "", "S'entraîner aussi sur Lichess"), links);
+  parts.push(more);
   box.replaceChildren(...parts);
 }
 
@@ -1292,6 +1438,7 @@ function quiz(f){
     }).catch(() => {});
   }
   const box = el("div", "quiz"), bar = el("div", "bar"), t = turn;
+  box.append(el("p", "kicker", "Séance du jour, position " + (session.n + 1) + " sur " + session.ids.length));
   session.ids.forEach((_, i) => bar.append(el("i", i < session.n ? (session.marks[i] ? "ok" : "ko") : i === session.n ? "now" : "")));
   bar.setAttribute("role", "img");
   bar.setAttribute("aria-label", "Position " + (session.n + 1) + " sur " + session.ids.length);

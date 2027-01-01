@@ -107,10 +107,18 @@ export function positionAt(sans, ply, best){
 // Coups permis dans une position : [{ from, to }]
 export const legalMoves = fen => new Chess(fen).moves({ verbose:true }).map(m => ({ from:m.from, to:m.to }));
 
+export const inCheck = fen => new Chess(fen).inCheck();
+
+// Même chose, à partir de la notation du coup
+export function tryMoveSan(fen, san){
+  const g = new Chess(fen), m = g.move(san);
+  return { fen:g.fen(), from:m.from, to:m.to, color:m.color, san:m.san, text:describe(fen, m.san) };
+}
+
 // Joue un coup choisi par la personne, sans aucun calcul
 export function tryMove(fen, move){
   const g = new Chess(fen), m = g.move({ ...move, promotion:"q" });
-  return { fen:g.fen(), from:m.from, to:m.to, color:m.color, text:describe(fen, m.san) };
+  return { fen:g.fen(), from:m.from, to:m.to, color:m.color, san:m.san, text:describe(fen, m.san) };
 }
 
 // Un coup en toutes lettres : « la dame prend la tour en h8 »
@@ -418,3 +426,30 @@ export function inProgress(fen, games){
     return c.history().length > 6 && c.history({ verbose:true }).slice(6).some(m => cells(m.after) === here);
   });
 }
+
+// Revanche : reprendre une position d'une partie terminée contre le moteur, bridé au niveau d'un joueur de club débutant.
+const SKILL = 3;
+function replay(start, sans){
+  const g = new Chess(start);
+  sans.forEach(s => g.move(s));
+  return { g, uci:g.history({ verbose:true }).map(h => h.from + h.to + (h.promotion || "")) };
+}
+const sanFrom = (g, uci) => new Chess(g.fen()).move({ from:uci.slice(0, 2), to:uci.slice(2, 4), promotion:uci[4] }).san;
+
+// Où en est la partie ? win : chances de gain de me (0 à 100) ; best : meilleur coup du camp qui doit jouer
+export const assess = (start, sans, me) => alone(async () => {
+  const { g, uci } = replay(start, sans), fen = g.fen();
+  if(g.isCheckmate()) return { fen, over:g.turn() === me ? "loss" : "win", win:g.turn() === me ? 0 : 100 };
+  if(g.isGameOver()) return { fen, over:"draw", win:50 };
+  await openEngine();
+  const r = await evaluate(uci, g.turn() === "w", start), w = winPct(r.cp);
+  return { fen, over:null, win:me === "w" ? w : 100 - w, best:sanFrom(g, r.best) };
+});
+
+export const opponent = (start, sans) => alone(async () => {
+  const { g, uci } = replay(start, sans);
+  await openEngine();
+  await send(["setoption name Skill Level value " + SKILL, "isready"], "readyok");
+  try{ return sanFrom(g, (await evaluate(uci, g.turn() === "w", start, 20000)).best); }
+  finally{ if(worker) await send(["setoption name Skill Level value 20", "isready"], "readyok"); }
+});
