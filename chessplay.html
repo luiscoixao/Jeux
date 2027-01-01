@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="26" />
+<meta name="version" content="27" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -57,6 +57,14 @@ input{ flex:1; min-width:0; min-height:46px; border:0; border-radius:10px; backg
 .note{ font-size:14px; color:var(--muted); }
 
 /* Parties */
+#live:not(:empty){ margin-bottom:26px; }
+#live h3, #doneTitle{ font-size:20px; margin-top:6px; }
+#live ul{ list-style:none; margin:10px 0 0; padding:0; background:var(--panel); border-radius:16px; overflow:hidden; }
+#live li + li{ border-top:1px solid var(--line); }
+#live .end{ font-family:var(--round); font-weight:700; font-size:15px; }
+#live .mineTurn{ color:var(--green); }
+#live .late{ color:var(--loss); }
+#live .btn{ margin-top:10px; }
 #games{ list-style:none; margin:14px 0; padding:0; background:var(--panel); border-radius:16px; overflow:hidden; }
 #games:empty{ display:none; }
 #games li + li{ border-top:1px solid var(--line); }
@@ -230,6 +238,8 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
     <input type="file" id="photo" accept="image/*" />
     <button class="btn wide hidden" id="batch" type="button"></button>
     <div id="sync" class="hidden"><p class="note" id="syncNote" role="status"></p><button id="syncNow" type="button">Actualiser</button></div>
+    <div id="live"></div>
+    <h3 id="doneTitle" class="hidden">Terminées</h3>
     <ul id="games"></ul>
     <button class="btn wide hidden" id="more" type="button">Parties plus anciennes</button>
   </section>
@@ -275,7 +285,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, analyseDeep, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=26";
+import { accuracy, ahead, analyse, analyseDeep, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=27";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -620,7 +630,7 @@ function aheadButton(kings){
 const RULES = ["Les échecs : lesquels puis-je donner ? Et l'adversaire ?", "Les prises : que puis-je prendre ? Que peut-il me prendre ?",
   "Mon coup laisse-t-il une pièce sans défense ?", "Quelle est la réponse la plus gênante de l'adversaire ?"];
 function think(){
-  const black = scan.flipped, start = scan.fen, line = [], stage = $("scanBoard"), box = $("scanAhead");
+  const live = scan.live, black = scan.flipped, start = scan.fen, line = [], stage = $("scanBoard"), box = $("scanAhead");
   let sel = null;
   const button = (cls, label, go) => { const b = el("button", cls, label); b.type = "button"; b.onclick = go; return b; };
   const rules = el("ol", "rules"), list = el("p", "note"), back = button("btn", "Annuler le coup", () => { line.pop(); sel = null; draw(); }), again = button("btn", "Recommencer", () => { line.length = 0; sel = null; draw(); });
@@ -647,8 +657,13 @@ function think(){
     back.disabled = again.disabled = !line.length;
   };
   $("scanResult").classList.add("think");
-  $("scanned").querySelector("h2").textContent = "Réfléchir";
-  box.replaceChildren(list, row, el("h3", "", "Avant de jouer"), rules, button("btn wide", "Terminer", showScan));
+  $("scanned").querySelector("h2").textContent = live ? "Réfléchir contre " + live.opp : "Réfléchir";
+  box.replaceChildren(list, row, el("h3", "", "Avant de jouer"), rules, button("btn wide", "Terminer", live ? () => history.back() : showScan));
+  if(live){
+    const a = el("a", "btn wide primary", "Jouer sur Chess.com");
+    a.href = live.url; a.target = "_blank"; a.rel = "noopener";
+    row.after(a);
+  }
   draw();
   scrollTo(0, 0);
 }
@@ -1479,6 +1494,65 @@ function fail(e){
     : "Chess.com ne répond pas. Vérifiez la connexion et réessayez.", true);
 }
 
+/* ---------- Parties en cours ---------- */
+// Seulement la position et le temps restant : jamais de moteur sur une partie en cours
+let liveGames = [], liveAll = false;
+function readLive(g, user){
+  const head = k => (String(g.pgn || "").match(new RegExp("\\[" + k + ' "([^"]*)"')) || [])[1];
+  const name = side => head(side === "white" ? "White" : "Black") || String(g[side] && g[side].username || g[side] || "").split("/").pop();
+  const color = name("white").toLowerCase() === user ? "white" : "black", other = color === "white" ? "black" : "white";
+  const elo = +head(other === "white" ? "WhiteElo" : "BlackElo");
+  return { url:g.url, fen:g.fen, color, opp:name(other), elo:elo > 0 ? elo : 0, mine:g.turn === color, by:+g.move_by || 0, chess:g.rules === "chess" };
+}
+function timeLeft(by){
+  const h = (by * 1000 - Date.now()) / 36e5;
+  return !by || h <= 0 ? "" : h >= 48 ? Math.floor(h / 24) + " jours" : h >= 1 ? Math.floor(h) + " h" : "moins d'1 h";
+}
+async function loadLive(user, id){
+  try{
+    const list = (await getJSON(API + encodeURIComponent(user) + "/games", true)).games || [];
+    if(id !== run) return;
+    liveGames = list.filter(g => g.fen && g.url).map(g => readLive(g, user)).sort((a, b) => b.mine - a.mine || (a.by || Infinity) - (b.by || Infinity));
+  }catch(e){ return; }                                   // on garde l'affichage précédent
+  showLive();
+}
+function showLive(){
+  const box = $("live"), n = liveGames.length, todo = liveGames.filter(g => g.mine).length;
+  $("doneTitle").classList.toggle("hidden", !n);
+  if(!n){ box.replaceChildren(); return; }
+  const ul = el("ul");
+  liveGames.slice(0, liveAll ? n : 5).forEach(g => {
+    const li = el("li"), b = el("button", "game"), info = el("div", "info"), end = el("div", "end"), left = timeLeft(g.by);
+    b.type = "button";
+    info.append(el("div", "who", g.opp));
+    if(g.elo) info.append(el("div", "elo", "Elo " + g.elo));
+    if(left) info.append(el("div", "note" + (g.mine && g.by * 1000 - Date.now() < 432e5 ? " late" : ""), "Reste " + left));
+    end.append(el("div", g.mine ? "mineTurn" : "note", g.mine ? "À vous" : "À l'adversaire"));
+    b.append(board(g.fen, g.color === "black", null, "Position actuelle"), info, end);
+    b.onclick = () => openLive(g);
+    li.append(b); ul.append(li);
+  });
+  box.replaceChildren(el("h3", "", "En cours"), el("p", "note", plural(n, "partie") + (todo ? ", dont " + todo + " où c'est à vous." : ". Rien à jouer pour l'instant.")), ul);
+  if(n > 5){
+    const more = el("button", "btn wide", liveAll ? "Réduire" : "Voir les " + n + " parties en cours");
+    more.type = "button";
+    more.onclick = () => { liveAll = !liveAll; showLive(); };
+    box.append(more);
+  }
+}
+function openLive(g){
+  if(!g.chess){ window.open(g.url, "_blank", "noopener"); return; }
+  listScroll = scrollY;
+  scanOpen = true;
+  history.pushState({ game:true }, "");
+  scan = { fen:g.fen, flipped:g.color === "black", live:g };
+  $("frameBox").classList.remove("open");
+  $("scanResult").classList.remove("hidden");
+  think();
+  show();
+  scrollTo(0, 0);
+}
+
 // loaded : dernière actualisation ; newest : dernier mois connu
 let loaded = 0, newest = "", syncing = false;
 function synced(text){
@@ -1505,6 +1579,7 @@ async function sync(manual){
     const list = (await getJSON(API + encodeURIComponent(user) + "/games/archives", true)).archives;
     // En début de mois, une partie du mois précédent peut encore arriver
     const from = list.indexOf(newest) - (new Date().getDate() <= 2 ? 1 : 0);
+    loadLive(user, id);
     const months = list.slice(Math.max(0, from)).filter(m => !archives.includes(m)), found = [];
     for(const m of months) found.push(...(await getJSON(m, true)).games);
     if(id !== run) return;
@@ -1543,6 +1618,7 @@ async function start(){
   $("batch").classList.add("hidden");
   $("results").replaceChildren();
   $("games").textContent = "";
+  liveGames = []; liveAll = false; showLive();
   $("more").classList.add("hidden");
   $("sync").classList.add("hidden");
   loaded = 0;
@@ -1556,6 +1632,7 @@ async function start(){
     if(id === run) fail(e);
     return;
   }
+  loadLive(user, id);
   await showMore(user, id);
   if(id !== run) return;
   if($("message").className !== "err") synced();
