@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="27" />
+<meta name="version" content="28" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -285,7 +285,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, analyseDeep, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=27";
+import { accuracy, ahead, analyse, analyseDeep, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=28";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -659,11 +659,7 @@ function think(){
   $("scanResult").classList.add("think");
   $("scanned").querySelector("h2").textContent = live ? "Réfléchir contre " + live.opp : "Réfléchir";
   box.replaceChildren(list, row, el("h3", "", "Avant de jouer"), rules, button("btn wide", "Terminer", live ? () => history.back() : showScan));
-  if(live){
-    const a = el("a", "btn wide primary", "Jouer sur Chess.com");
-    a.href = live.url; a.target = "_blank"; a.rel = "noopener";
-    row.after(a);
-  }
+
   draw();
   scrollTo(0, 0);
 }
@@ -1529,7 +1525,8 @@ function showLive(){
     if(left) info.append(el("div", "note" + (g.mine && g.by * 1000 - Date.now() < 432e5 ? " late" : ""), "Reste " + left));
     end.append(el("div", g.mine ? "mineTurn" : "note", g.mine ? "À vous" : "À l'adversaire"));
     b.append(board(g.fen, g.color === "black", null, "Position actuelle"), info, end);
-    b.onclick = () => openLive(g);
+    if(g.chess) b.onclick = () => openLive(g);
+    else{ b.disabled = true; info.append(el("div", "note", "Variante")); }   // « Réfléchir » ne connaît que les règles classiques
     li.append(b); ul.append(li);
   });
   box.replaceChildren(el("h3", "", "En cours"), el("p", "note", plural(n, "partie") + (todo ? ", dont " + todo + " où c'est à vous." : ". Rien à jouer pour l'instant.")), ul);
@@ -1541,7 +1538,6 @@ function showLive(){
   }
 }
 function openLive(g){
-  if(!g.chess){ window.open(g.url, "_blank", "noopener"); return; }
   listScroll = scrollY;
   scanOpen = true;
   history.pushState({ game:true }, "");
