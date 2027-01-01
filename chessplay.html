@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="24" />
+<meta name="version" content="25" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -167,6 +167,16 @@ tr:last-child td{ border-bottom:0; }
 .bars{ margin-top:12px; }
 .bars div{ display:grid; grid-template-columns:44% 1fr 30px; align-items:center; gap:10px; min-height:34px; }
 .bars i{ display:block; height:12px; border-radius:6px; background:var(--muted); min-width:4px; }
+#daily:not(:empty){ margin-bottom:28px; }
+#faults{ scroll-margin-top:calc(env(safe-area-inset-top) + 16px); }
+.focus{ margin-top:12px; padding:16px; background:var(--panel); border-radius:16px; }
+.focus b{ display:block; font-family:var(--round); font-size:20px; }
+.focus p + p{ margin-top:8px; }
+#daily summary{ min-height:44px; display:flex; align-items:center; margin-top:8px; color:var(--green); font-size:16px; font-weight:700; cursor:pointer; list-style:none; }
+#daily summary::-webkit-details-marker{ display:none; }
+#daily .links button{ display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-height:62px; padding:12px 16px; text-align:left; color:inherit; }
+#daily .links button + button{ border-top:1px solid var(--line); }
+#daily .links .note{ display:block; margin-top:2px; }
 .forces{ list-style:none; margin:12px 0 0; padding:0; display:grid; gap:8px; }
 .forces li{ display:flex; align-items:center; gap:14px; padding:12px 14px; background:var(--panel); border-radius:14px; font-size:16px; line-height:1.35; }
 .forces b{ flex:0 0 74px; font-size:24px; font-weight:800; color:var(--green); white-space:nowrap; }
@@ -252,6 +262,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
   </section>
 
   <section id="train" class="hidden">
+    <div id="daily"></div>
     <div id="faults"></div>
     <p class="note block">Les parties sont analysées sur votre appareil par Stockfish, un <a href="https://github.com/nmrugg/stockfish.js">logiciel libre (GPLv3)</a>.</p>
   </section>
@@ -264,7 +275,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=24";
+import { accuracy, ahead, analyse, analyseDeep, describe, follow, inProgress, legalMoves, lesson, levelFromResults, positionAt, proven, releaseEngine, sanOf, tempting, tryMove } from "./chessplay/analyse.js?v=25";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -652,6 +663,7 @@ function enqueue(games){
 
 function unqueue(g){
   queue = queue.filter(x => x !== g);
+  g.failed = true;
   showStatus(g);
   changed();
 }
@@ -697,6 +709,115 @@ async function work(){
   releaseEngine();
   if(lock) lock.release().catch(() => {});
   working = false;
+  daily();
+}
+
+/* ---------- Bilan du jour ---------- */
+// Une fois par jour : les 5 dernières parties revues quatre fois plus à fond, et une seule priorité à en tirer
+const DEEP_KEY = "chessplay.profond.1", BILAN_KEY = "chessplay.bilan", LAST = 5;
+const FOCUS = {
+  hang:"Avant chaque coup, regardez ce que l'adversaire pourra prendre.",
+  gift:"Avant chaque coup, regardez d'abord toutes vos prises.",
+  mate:"Avant chaque coup, essayez tous vos échecs : l'un d'eux mène peut-être au mat.",
+  king:"Avant chaque coup, cherchez les échecs que l'adversaire pourra vous donner.",
+  fork:"Après votre coup, vérifiez qu'une pièce adverse ne peut pas en attaquer deux à la fois.",
+  tactic:"Avant une prise, comptez jusqu'au bout : qui prend, qui reprend, et ce qui reste.",
+  opening:"Au début, sortez cavaliers et fous, puis roquez, avant d'attaquer.",
+  plan:"Sans prise ni menace, cherchez votre pièce la moins utile et donnez-lui une meilleure case.",
+  endgame:"En finale, avancez votre roi et vos pions libres."
+};
+let retries = 0, digging = null;      // { n, total, part } pendant l'analyse approfondie
+
+const me = () => $("user").value.trim().toLowerCase();
+const review = () => { const b = read(BILAN_KEY, null); return b && b.user === me() ? b : null; };
+
+async function daily(force){
+  const b = review();
+  if(digging || queue.length || working || !loaded || (!force && b && b.day === today())) return;
+  const last = all.slice(0, LAST), id = run;
+  if(last.length < LAST) return;
+  const missing = last.filter(g => !complete(g) && !g.failed);
+  if(missing.length){ enqueue(missing); return; }       // l'analyse simple d'abord ; on revient ici ensuite
+  if(!last.every(complete)) return;
+  const deep = read(DEEP_KEY, {}), todo = last.filter(g => !deep[g.id]);
+  digging = { n:0, total:todo.length, part:0 };
+  showDaily();
+  let lock = null;
+  try{ if(todo.length) lock = await navigator.wakeLock.request("screen"); }catch(e){}
+  try{
+    for(const g of todo){
+      const a = await analyseDeep(g.moves, x => { if(digging){ digging.part = x; if($("dig")) $("dig").value = digging.n + x; } }, () => id !== run);
+      if(!a) return;
+      deep[g.id] = a.faults.filter(f => f.ply % 2 === (g.color === "white" ? 0 : 1));
+      write(DEEP_KEY, deep);
+      digging.n++; digging.part = 0;
+      showDaily();
+    }
+    write(DEEP_KEY, Object.fromEntries(last.map(g => [g.id, deep[g.id]])));
+    write(BILAN_KEY, { day:today(), user:me(), ids:last.map(g => g.id) });
+  }catch(e){                                             // moteur coupé par une mise en veille : on reprend où on en était
+    if(retries++ < 5) setTimeout(daily, 3000);
+  }finally{
+    digging = null;
+    if(lock) lock.release().catch(() => {});
+    if(!queue.length) releaseEngine();
+    showDaily();
+  }
+}
+
+function showDaily(){
+  const box = $("daily"), b = review(), deep = read(DEEP_KEY, {});
+  if(digging && digging.total){
+    const bar = el("progress");
+    bar.id = "dig"; bar.max = digging.total; bar.value = digging.n + digging.part;
+    bar.setAttribute("aria-label", "Analyse approfondie");
+    box.replaceChildren(el("h2", "", "Bilan du jour"), el("p", "note", "J'analyse à fond vos " + LAST + " dernières parties. Gardez l'appli ouverte ; vous pouvez faire vos exercices."), bar);
+    return;
+  }
+  const games = b ? b.ids.map(id => all.find(g => g.id === id && deep[id])).filter(Boolean) : [];
+  if(!games.length){ box.replaceChildren(); return; }
+  const faults = games.flatMap(g => deep[g.id].map(f => ({ ...f, g })));
+  const costs = Object.keys(FOCUS).map(k => [k, faults.filter(f => f.why === k)]).filter(x => x[1].length)
+    .sort((x, y) => GENERAL.includes(x[0]) - GENERAL.includes(y[0]) || y[1].reduce((s, f) => s + f.loss, 0) - x[1].reduce((s, f) => s + f.loss, 0));
+  const parts = [el("h2", "", "Bilan du jour")], focus = el("div", "focus"), clean = games.filter(g => !deep[g.id].length);
+  if(costs.length){
+    const [k, l] = costs[0], n = new Set(l.map(f => f.g)).size;
+    focus.append(el("p", "note", "Votre priorité"), el("b", "", CAUSES[k].title), el("p", "", FOCUS[k]),
+      el("p", "note", plural(l.length, "fois").replace("foiss", "fois") + " dans " + plural(n, "partie") + " sur " + games.length + "."));
+  }else focus.append(el("b", "", "Aucune erreur importante"), el("p", "", "Vos " + games.length + " dernières parties sont solides."));
+  if(costs.length && clean.length) focus.append(el("p", "", "Bravo : aucune erreur importante contre " + clean.map(g => g.opp.username).join(", ") + "."));
+  parts.push(focus);
+
+  const more = el("details"), rows = el("div", "links");
+  more.append(el("summary", "", "Le tournant de mes " + games.length + " parties"), rows);
+  more.open = showDaily.open;
+  more.ontoggle = () => showDaily.open = more.open;
+  games.forEach(g => {
+    const worst = [...deep[g.id]].sort((x, y) => y.loss - x.loss)[0], row = el("button"), t = el("span");
+    row.type = "button";
+    t.append(el("b", "", g.opp.username + ", " + RESULT[g.result].toLowerCase()));
+    if(worst){
+      const fen = positionAt(g.moves, worst.ply).fen;
+      t.append(el("span", "note", "Coup " + (Math.floor(worst.ply / 2) + 1) + ", joué : " + describe(fen, g.moves[worst.ply]) + "."), el("span", "note", "Mieux : " + describe(fen, worst.best) + "."));
+    }else t.append(el("span", "note", "Aucune erreur importante."));
+    row.append(t); chevron(row);
+    row.onclick = () => {
+      if(worst) g.look = worst.ply;
+      tab = "list";
+      openGame(g);
+      const look = $("detail").querySelector(".look");
+      if(worst && look) look.parentNode.scrollIntoView();
+    };
+    rows.append(row);
+  });
+  parts.push(more);
+  if(b.day === today() && all.slice(0, LAST).some(g => !b.ids.includes(g.id)) && !queue.length){
+    const again = el("button", "btn wide", "Refaire avec mes nouvelles parties");
+    again.type = "button";
+    again.onclick = () => daily(true);
+    parts.push(again);
+  }
+  box.replaceChildren(...parts);
 }
 
 /* ---------- Bilan d'une partie ---------- */
@@ -934,8 +1055,9 @@ function mistakes(){
 function pick(list, skip){
   const rev = read(REV_KEY, {}), t = today(), ok = f => !skip.includes(f.id);
   const due = list.filter(f => ok(f) && rev[f.id] && rev[f.id].due <= t).sort((x, y) => rev[x.id].due - rev[y.id].due);
+  const recent = f => all.indexOf(f.g) < LAST;            // les erreurs du bilan du jour d'abord
   // Un peu de chaque sorte de leçon, à tour de rôle
-  const fresh = [], kinds = ["take", "save", "mate", "safe", "threat", "fork"].map(k => list.filter(f => ok(f) && !rev[f.id] && lessonOf(f).kind === k).sort((x, y) => y.loss - x.loss));
+  const fresh = [], kinds = ["take", "save", "mate", "safe", "threat", "fork"].map(k => list.filter(f => ok(f) && !rev[f.id] && lessonOf(f).kind === k).sort((x, y) => recent(y) - recent(x) || y.loss - x.loss));
   for(let i = 0; i < 50; i++) kinds.forEach(l => l[i] && fresh.push(l[i]));
   return [...due, ...fresh].slice(0, SIZE).map(f => f.id);
 }
@@ -949,6 +1071,7 @@ function newSession(list, more){
 }
 
 function showFaults(){
+  showDaily();
   const box = $("faults"), { list, groups } = mistakes(), drills = list.filter(lessonOf), parts = [], left = all.slice(0, 20).filter(g => !complete(g));
   if(queue.length || left.length){
     const b = el("button", "btn wide" + (queue.length || list.length ? "" : " primary"), queue.length ? "Arrêter, " + plural(queue.length, "partie") + " à analyser" : "Analyser " + plural(left.length, "partie"));
@@ -1245,7 +1368,7 @@ function quiz(f){
     session.n++;
     write(DAY_KEY, session);
     showFaults();
-    scrollTo(0, 0);
+    $("faults").scrollIntoView();
   }));
   return box;
 }
@@ -1423,6 +1546,7 @@ async function start(){
   if(id !== run) return;
   if($("message").className !== "err") synced();
   analyseFresh();
+  daily();
   $("more").onclick = () => showMore(user, id);
 }
 
@@ -1455,6 +1579,7 @@ checkVersion();
 document.addEventListener("visibilitychange", () => { 
   if(document.hidden) return;
   checkVersion();
+  daily();
   autoSync(3e4);
 });
 

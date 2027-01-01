@@ -1,6 +1,7 @@
 // Analyse d'une partie terminée avec Stockfish (moteur local, aucune donnée envoyée)
 import { Chess } from "./chess.js";
 
+const DEEP = 480000;           // analyse approfondie : quatre fois plus
 const NODES = 120000;          // effort par position : même résultat sur tous les appareils
 let worker = null, listener = null, ready = null;
 
@@ -29,9 +30,9 @@ export function closeEngine(){
 }
 
 // Évaluation en centipions du point de vue des Blancs, bornée à ±1000
-async function evaluate(uci, whiteToMove, fen){
+async function evaluate(uci, whiteToMove, fen, nodes = NODES){
   let cp = 0, mate = 0, line = [];
-  const best = await send(["position " + (fen ? "fen " + fen : "startpos") + (uci.length ? " moves " + uci.join(" ") : ""), "go nodes " + NODES], "bestmove", l => {
+  const best = await send(["position " + (fen ? "fen " + fen : "startpos") + (uci.length ? " moves " + uci.join(" ") : ""), "go nodes " + nodes], "bestmove", l => {
     const m = l.match(/ score (cp|mate) (-?\d+)(?! (?:upper|lower)bound)/);
     if(m){
       mate = m[1] === "mate" ? Math.sign(m[2]) : 0;
@@ -235,10 +236,14 @@ export const sanOf = (sans, ply, move) => {
   return g.move({ ...move, promotion:"q" }).san;
 };
 
-export const analyse = (sans, onProgress, stopped) => alone(async () => {
+export const analyse = (sans, onProgress, stopped) => alone(() => examine(sans, onProgress, stopped, NODES, job => job()));
+
+// En arrière-plan : le moteur est rendu après chaque position, pour ne pas bloquer les exercices
+export const analyseDeep = (sans, onProgress, stopped) => examine(sans, onProgress, stopped, DEEP, alone);
+
+async function examine(sans, onProgress, stopped, nodes, turn){
   const game = new Chess(), uci = [], evals = [], bests = [], mates = [], lines = [];
-  await openEngine();
-  await send(["ucinewgame", "isready"], "readyok");
+  await turn(async () => { await openEngine(); await send(["ucinewgame", "isready"], "readyok"); });
   for(let i = 0; i <= sans.length; i++){
     if(stopped()) return null;
     bests.push(null);
@@ -247,7 +252,7 @@ export const analyse = (sans, onProgress, stopped) => alone(async () => {
     if(game.isCheckmate()){ evals.push(game.turn() === "w" ? -1000 : 1000); mates[i] = -1; }
     else if(game.isStalemate() || game.isInsufficientMaterial()) evals.push(0);
     else{
-      const r = await evaluate(uci, game.turn() === "w");
+      const r = await turn(async () => { await openEngine(); return evaluate(uci, game.turn() === "w", null, nodes); });
       evals.push(r.cp);
       const m = r.best.match(/^(..)(..)(.?)$/);
       mates[i] = r.mate;
@@ -261,7 +266,7 @@ export const analyse = (sans, onProgress, stopped) => alone(async () => {
     onProgress(i / sans.length);
   }
   return { ...score(evals, sans, bests), faults:findFaults(sans, evals.map(winPct), bests, mates, lines) };
-});
+}
 
 /* ---------- Nature des erreurs ---------- */
 const VALUE = { p:1, n:3, b:3, r:5, q:9, k:0 };
