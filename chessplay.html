@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="33" />
+<meta name="version" content="34" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -92,6 +92,16 @@ progress::-moz-progress-bar{ background:var(--green); }
 .think .turn, .think #scanLink, .think #scanLink + .note{ display:none; }
 #scanResult.think + .actions{ display:none; }
 #scanAhead .note{ min-height:20px; }
+#tips{ margin-top:10px; }
+#tipsBox{ width:100%; max-width:none; height:100%; max-height:none; margin:0; border:0; padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 24px); background:var(--felt); color:inherit; overflow-y:auto; overscroll-behavior:contain; }
+#tipsBox > div{ max-width:620px; margin:0 auto; }
+#tipsBox .head{ display:flex; align-items:center; justify-content:space-between; }
+#tipsX{ width:44px; height:44px; font-size:30px; line-height:1; color:var(--muted); }
+#tipsBox h3{ margin:26px 0 10px; font-size:20px; }
+#tipsBox .rules b{ display:block; }
+#tipsBox .rules li + li{ margin-top:12px; }
+#tipsBox .rules + .note{ margin-top:10px; }
+#tipsBox .btn{ margin-top:26px; }
 .rules{ margin:0; padding:14px 14px 14px 36px; background:var(--panel); border-radius:14px; font-size:16px; line-height:1.4; }
 .rules li + li{ margin-top:8px; }
 #scanAhead > *{ margin-top:10px; }
@@ -249,6 +259,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
   <section id="list">
     <label class="btn primary wide" id="scan" for="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.600 2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-2.400L15 4zm3 4.500a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zm0 2a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z"/></svg>Partir d'une image</label>
     <input type="file" id="photo" accept="image/*" />
+    <button class="btn wide" id="tips" type="button">Conseils</button>
     <button class="btn wide hidden" id="batch" type="button"></button>
     <div id="sync" class="hidden"><p class="note" id="syncNote" role="status"></p><button id="syncNow" type="button">Actualiser</button></div>
     <div id="live"></div>
@@ -297,8 +308,40 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
   <button type="button" data-tab="train"><svg viewBox="0 0 45 45"><use href="#N"/></svg>Progresser</button>
 </div></nav>
 
+<dialog id="tipsBox" aria-labelledby="tipsTitle"><div>
+  <div class="head"><h2 id="tipsTitle">Conseils</h2><button id="tipsX" type="button" aria-label="Fermer">×</button></div>
+  <p class="habit">Votre plafond vient surtout des coups joués en quelques secondes. Regardez un seul coup plus loin : celui de l'adversaire.</p>
+
+  <h3>À chaque coup</h3>
+  <ol class="rules">
+    <li><b>Regardez son dernier coup.</b> Que menace-t-il maintenant&nbsp;?</li>
+    <li><b>Choisissez votre coup,</b> mais ne le jouez pas encore.</li>
+    <li><b>Mettez-vous à sa place.</b> Quel échec peut-il donner&nbsp;? Que peut-il prendre&nbsp;?</li>
+    <li><b>Rien de grave&nbsp;?</b> Jouez. Sinon, cherchez autre chose.</li>
+  </ol>
+  <p class="note">Une à deux minutes suffisent. En moins de 30 secondes, vous avez sauté une étape.</p>
+
+  <h3>Pour tenir dans la durée</h3>
+  <ul class="rules">
+    <li><b>5 parties à la fois, au maximum.</b> Et 3 jours par coup.</li>
+    <li><b>Un moment fixe chaque jour.</b> Pas entre deux choses.</li>
+    <li><b>En cas de doute, ne jouez pas.</b> Revenez-y plus tard.</li>
+  </ul>
+
+  <h3>Pour progresser</h3>
+  <ul class="rules">
+    <li><b>15 minutes de problèmes tactiques par jour.</b> Faciles, et en voyant toute la suite avant de jouer.</li>
+    <li><b>Après chaque défaite, une seule erreur.</b> Notez en une phrase le moment où tout a basculé.</li>
+    <li><b>Oubliez votre Elo pendant deux mois.</b> Il peut baisser au début, le temps de changer vos habitudes.</li>
+  </ul>
+
+  <h3>Vos 10 prochaines parties</h3>
+  <p>Comptez combien de fois l'étape 3 vous a fait changer de coup. Chaque fois, c'est peut-être une grosse erreur évitée.</p>
+  <button class="btn primary wide" id="tipsClose" type="button">Fermer</button>
+</div></dialog>
+
 <script type="module">
-import { accuracy, ahead, analyse, analyseDeep, assess, describe, follow, inCheck, inProgress, legalMoves, lesson, levelFromResults, opponent, positionAt, proven, releaseEngine, sanOf, tempting, tryMove, tryMoveSan } from "./chessplay/analyse.js?v=33";
+import { accuracy, ahead, analyse, analyseDeep, assess, describe, follow, inCheck, inProgress, legalMoves, lesson, levelFromResults, opponent, positionAt, proven, releaseEngine, sanOf, tempting, tryMove, tryMoveSan } from "./chessplay/analyse.js?v=34";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -1791,6 +1834,8 @@ async function sync(manual){
   }
 }
 $("syncNow").onclick = () => sync(true);
+$("tips").onclick = () => { $("tipsBox").showModal(); $("tipsBox").scrollTop = 0; };
+$("tipsX").onclick = $("tipsClose").onclick = () => $("tipsBox").close();
 const autoSync = wait => { if(!document.hidden && tab === "list" && !current && !scanOpen && Date.now() - loaded > wait) sync(); };
 setInterval(() => autoSync(3e5), 6e4);
 
