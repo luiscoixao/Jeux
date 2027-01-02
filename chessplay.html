@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>CHESSPLAY</title>
-<meta name="version" content="31" />
+<meta name="version" content="32" />
 
 <link rel="apple-touch-icon" href="iconchessplay.png?v=2" />
 <link rel="icon" href="iconchessplay.png?v=2" />
@@ -148,6 +148,9 @@ tr:last-child td{ border-bottom:0; }
 .quiz .bar i.ok{ background:var(--green); } .quiz .bar i.ko{ background:var(--loss); } .quiz .bar i.now{ background:var(--ivory); }
 .quiz h2{ margin-top:8px; }
 #faults .btn + .note{ margin-top:10px; }
+.calc{ list-style:none; margin:12px 0 0; padding:0; font-size:16px; line-height:1.5; }
+.ask + .verdict{ margin-top:8px; }
+.ask{ margin-top:12px; font-family:var(--round); font-weight:700; font-size:18px; }
 .kicker{ font-family:var(--round); font-weight:700; font-size:16px; color:var(--muted); }
 .quiz .kicker + .bar{ margin-top:2px; }
 .edge{ height:10px; border-radius:5px; background:var(--raised); overflow:hidden; margin:6px 0 4px; }
@@ -298,7 +301,7 @@ nav svg{ width:24px; height:24px; fill:currentColor; }
 </div></nav>
 
 <script type="module">
-import { accuracy, ahead, analyse, analyseDeep, assess, describe, follow, inCheck, inProgress, legalMoves, lesson, levelFromResults, opponent, positionAt, proven, releaseEngine, sanOf, tempting, tryMove, tryMoveSan } from "./chessplay/analyse.js?v=31";
+import { accuracy, ahead, analyse, analyseDeep, assess, describe, follow, gainOf, inCheck, inProgress, legalMoves, lesson, levelFromResults, opponent, positionAt, proven, releaseEngine, sanOf, tempting, tryMove, tryMoveSan } from "./chessplay/analyse.js?v=32";
 
 const $ = id => document.getElementById(id);
 const USER_KEY = "chessplay.user";
@@ -640,8 +643,8 @@ function aheadButton(kings){
 }
 
 // Réfléchir : la personne essaie ses coups et ceux de l'adversaire. Aucun moteur, aucun avis.
-const RULES = ["Les échecs : lesquels puis-je donner ? Et l'adversaire ?", "Les prises : que puis-je prendre ? Que peut-il me prendre ?",
-  "Mon coup laisse-t-il une pièce sans défense ?", "Quelle est la réponse la plus gênante de l'adversaire ?"];
+const RULES = ["Les échecs : lesquels puis-je donner\u00a0? Et l'adversaire\u00a0?", "Les prises : que puis-je prendre\u00a0? Que peut-il me prendre\u00a0?",
+  "Mon coup laisse-t-il une pièce sans défense\u00a0?", "Quelle est la réponse la plus gênante de l'adversaire\u00a0?"];
 function think(){
   const live = scan.live, black = scan.flipped, start = scan.fen, line = [], stage = $("scanBoard"), box = $("scanAhead");
   let sel = null;
@@ -1233,7 +1236,179 @@ function duelView(d){
   return box;
 }
 
+/* ---------- Calculer à l'avance ---------- */
+// L'échiquier reste figé : on annonce ses coups en imaginant la position. Positions tirées de parties terminées.
+const CALC_KEY = "chessplay.calcul";
+let calc = null;
+const calcState = () => ({ level:2, run:0, miss:0, seen:{}, bad:{}, ...read(CALC_KEY, {}) });
+
+// Les moments où il y avait quelque chose à gagner : l'adversaire vient de se tromper, ou j'ai raté une occasion
+function calcSpots(list){
+  const spots = new Map();
+  list.filter(f => checked[f.id]).forEach(f => spots.set(f.id, { id:f.id, g:f.g, ply:f.ply, missed:true }));
+  all.filter(complete).slice(0, 20).forEach(g => {
+    const w = reports[g.id].wins;
+    for(let p = g.color === "white" ? 2 : 1; p < g.moves.length; p += 2)
+      if(w[p] - w[p - 1] >= 12 && w[p] >= 55 && !spots.has(g.id + "|" + p)) spots.set(g.id + "|" + p, { id:g.id + "|" + p, g, ply:p });
+  });
+  return [...spots.values()];
+}
+
+function calcCard(list){
+  if(!calcSpots(list).length) return null;
+  const st = calcState(), go = el("button", "btn wide", "M'entraîner à calculer");
+  go.type = "button";
+  go.onclick = () => startCalc(list);
+  return block("Calculer à l'avance", el("p", "", "L'échiquier reste figé. Vous annoncez vos coups en imaginant la position, comme dans une vraie partie."), go,
+    el("p", "note", "Votre niveau : " + st.level + " coups à l'avance."));
+}
+
+async function calcStep(c, job){
+  c.busy = true; c.error = false; showFaults();
+  try{ await job(); }catch(e){ c.error = true; }
+  c.busy = false;
+  if(calc === c && tab === "train") showFaults();
+}
+
+function startCalc(list){
+  const c = calc = { list, sans:[], tries:0, help:false, busy:true };
+  showFaults();
+  $("train").scrollIntoView();
+  calcStep(c, async () => {
+    const st = calcState();
+    let spots = calcSpots(list).filter(x => !st.bad[x.id]), fresh = spots.filter(x => !st.seen[x.id]);
+    if(!fresh.length){ st.seen = {}; fresh = spots; }
+    // Au hasard parmi les positions non vues ; on garde la première où la suite est nette
+    const mix = l => l.sort(() => Math.random() - .5);
+    for(const x of [...mix(fresh), ...mix(spots.filter(x => !fresh.includes(x)))]){
+      if(calc !== c) return;
+      const me = x.g.color[0], start = positionAt(x.g.moves, x.ply).fen, s = await assess(start, [], me);
+      const line = s.best ? await follow(x.g.moves, x.ply, s.best) : null;
+      if(line && line.steps.length >= 3 && line.sure && (line.v >= 1 || line.win > 99)){
+        Object.assign(c, { spot:x, me, start, state:s, goal:st.level });
+        write(CALC_KEY, st);
+        return;
+      }
+      st.bad[x.id] = 1;
+      write(CALC_KEY, st);
+    }
+    c.empty = true;
+  });
+}
+
+// Un coup annoncé : juste, ou presque aussi bon que le meilleur
+const calcPlay = (c, san) => calcStep(c, async () => {
+  const after = await assess(c.start, [...c.sans, san], c.me);
+  c.sel = null; c.note = null;
+  if(after.win < c.state.win - 8){
+    c.tries++;
+    c.note = { ko:true, move:describe(c.state.fen, san), reply:after.best ? describe(after.fen, after.best) : "" };
+    return;
+  }
+  c.sans.push(san);
+  c.found = (c.found || 0) + 1;
+  if(after.over || c.found >= c.goal){ c.state = after; return calcEnd(c); }
+  const reply = after.best, next = await assess(c.start, [...c.sans, reply], c.me);
+  c.sans.push(reply);
+  c.state = next; c.peek = false;
+  if(next.over) await calcEnd(c);
+});
+
+const positionOf = (start, sans) => sans.reduce((f, x) => tryMoveSan(f, x).fen, start);
+
+async function calcEnd(c){
+  // La démonstration va jusqu'au bout de l'échange, pour que le bilan soit juste
+  let total = gainOf(c.start, c.sans, c.me);
+  for(let k = 0; k < 7 && !c.state.over; k++){
+    const last = tryMoveSan(positionOf(c.start, c.sans.slice(0, -1)), c.sans[c.sans.length - 1]), next = tryMoveSan(c.state.fen, c.state.best);
+    if(total.v >= 1 && !(/x/.test(next.san) && (next.to === last.to || last.color !== c.me))) break;
+    c.sans.push(next.san);
+    c.state = await assess(c.start, c.sans, c.me);
+    total = gainOf(c.start, c.sans, c.me);
+  }
+  const st = calcState(), clean = !c.help && !c.tries && !c.shown;
+  st.seen[c.spot.id] = 1;
+  if(clean){ st.run++; st.miss = 0; }else{ st.run = 0; st.miss++; }
+  c.end = { clean, text:total.v >= 1 ? total.text : "Votre position devient nettement meilleure." };
+  if(st.run >= 3 && st.level < 4){ st.level++; st.run = 0; c.end.level = "Trois réussites de suite : vous passez à " + st.level + " coups à l'avance."; }
+  else if(st.miss >= 3 && st.level > 2){ st.level--; st.miss = 0; c.end.level = "On revient à " + st.level + " coups pour consolider."; }
+  write(CALC_KEY, st);
+}
+
+// Donner la réponse : la suite des meilleurs coups, jouée sur l'échiquier
+const calcShow = c => calcStep(c, async () => {
+  c.shown = true; c.note = null;
+  while(!c.state.over){
+    c.sans.push(c.state.best);
+    c.found = (c.found || 0) + 1;
+    c.state = await assess(c.start, c.sans, c.me);
+    if(c.state.over || c.found >= c.goal) break;
+    c.sans.push(c.state.best);
+    c.state = await assess(c.start, c.sans, c.me);
+  }
+  await calcEnd(c);
+});
+
+function calcView(c){
+  const box = el("div", "quiz"), black = c.me === "b";
+  const button = (cls, label, go) => { const b = el("button", cls, label); b.type = "button"; b.onclick = go; return b; };
+  const leave = () => { calc = null; showFaults(); scrollTo(0, 0); };
+  box.append(button("back", "‹ Progresser", leave));
+  if(!c.spot){
+    box.append(el("h2", "", "Calculer à l'avance"), el("p", "note", c.error ? "Le calcul s'est arrêté." : c.empty ? "Pas de position assez nette pour l'instant. Il en viendra avec vos prochaines parties." : "Je cherche une position dans vos parties…"));
+    if(c.error) box.append(button("btn wide primary", "Réessayer", () => startCalc(c.list)));
+    return box;
+  }
+  const g = c.spot.g, n = (c.found || 0) + 1;
+  box.append(el("h2", "", "Calculez " + c.goal + " coups à l'avance"),
+    el("p", "note", "Contre " + g.opp.username + ", coup " + (Math.floor(c.spot.ply / 2) + 1) + ". Vous avez les " + (black ? "Noirs" : "Blancs") + "." + (c.spot.missed ? " Une occasion à saisir." : " L'adversaire vient de se tromper.")));
+
+  const steps = [];
+  let fen = c.start;
+  c.sans.forEach(s => { const m = tryMoveSan(fen, s); steps.push({ ...m, mine:m.color === c.me }); fen = m.fen; });
+  if(c.end){
+    box.append(el("p", "verdict " + (c.end.clean ? "ok" : "ko"), c.end.clean ? "Bien calculé !" : c.shown ? "Voici la suite." : "Trouvé, avec de l'aide."));
+    if(!c.film) c.film = player({ steps, text:c.end.text }, black, "", true);
+    box.append(c.film);
+    if(c.end.level) box.append(el("p", "habit", c.end.level));
+    const row = el("div", "actions");
+    row.append(button("btn", "Terminer", leave), button("btn primary", "Suivante", () => startCalc(c.list)));
+    box.append(row);
+    return box;
+  }
+
+  // Figé : la position de départ et les flèches. « Voir la position » la montre, et l'exercice compte comme aidé.
+  const moves = c.busy ? [] : legalMoves(c.state.fen), shown = c.peek ? c.state.fen : c.start;
+  box.append(board(shown, black, c.sel ? { [c.sel]:"#f2cf4e" } : null, c.peek ? "Position réelle" : "Position de départ, figée", {
+    coords:true, arrows:c.peek ? [] : steps.map(m => ({ from:m.from, to:m.to, color:m.mine ? BETTER : PLAYED })),
+    onSquare:!moves.length ? null : sq => {
+      c.warn = "";
+      if(c.sel && moves.some(m => m.from === c.sel && m.to === sq)) return calcPlay(c, tryMove(c.state.fen, { from:c.sel, to:sq }).san);
+      if(moves.some(m => m.from === sq)) c.sel = sq;
+      else{ c.warn = c.sel ? "Ce coup n'est pas possible dans la position imaginée." : "Aucune de vos pièces ne peut partir de cette case."; c.sel = null; }
+      showFaults();
+    }
+  }));
+  if(steps.length){
+    const ol = el("ol", "calc");
+    steps.forEach(m => { const li = el("li"), dot = el("span", "key"); dot.style.background = m.mine ? BETTER : PLAYED; li.append(dot, (m.mine ? "Vous : " : "Adversaire : ") + m.text + "."); ol.append(li); });
+    box.append(ol);
+  }
+  const say = el("p", "ask", c.busy ? "Je vérifie…" : c.error ? "Le calcul s'est arrêté. Rejouez votre coup." : "Votre coup " + n + " sur " + c.goal + (steps.length ? " : où sont les pièces maintenant ?" : " : touchez la pièce, puis sa case."));
+  say.setAttribute("role", "status");
+  box.append(say);
+  if(c.warn && !c.busy) box.append(el("p", "note", c.warn));
+  if(c.note && !c.busy) box.append(el("p", "verdict ko", "Pas le meilleur : " + c.note.move + "."), ...(c.note.reply ? [el("p", "note", "L'adversaire répondrait : " + c.note.reply + ". Cherchez mieux.")] : []));
+  const row = el("div", "actions"), look = button("btn", c.peek ? "Figer l'échiquier" : "Voir la position", () => { c.peek = !c.peek; c.help = true; c.sel = null; showFaults(); }), ans = button("btn", "Voir la réponse", () => calcShow(c));
+  look.disabled = c.busy || !steps.length; ans.disabled = c.busy;
+  row.append(look, ans);
+  box.append(row);
+  return box;
+}
+
 function showFaults(){
+  if(calc && calc.list.length && !all.includes(calc.list[0].g)) calc = null;
+  if(calc){ $("daily").classList.add("hidden"); $("faults").replaceChildren(calcView(calc)); return; }
   if(duel && !all.includes(duel.f.g)) duel = null;       // changement de joueur
   $("daily").classList.toggle("hidden", !!duel);
   if(duel){ $("faults").replaceChildren(duelView(duel)); return; }
@@ -1287,6 +1462,8 @@ function showFaults(){
     themes.push(theme);
     row(CAUSES[k].title, plural(l.length, "erreur") + ". Exercice : " + label.toLowerCase(), PUZZLES + theme);
   });
+  const count = !queue.length && calcCard(list);
+  if(count) parts.push(count);
   const card = !queue.length && duelCard(list);
   if(card) parts.push(card);
   const more = el("details", "block");

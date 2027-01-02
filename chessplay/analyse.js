@@ -453,3 +453,10 @@ export const opponent = (start, sans) => alone(async () => {
   try{ return sanFrom(g, (await evaluate(uci, g.turn() === "w", start, 20000)).best); }
   finally{ if(worker) await send(["setoption name Skill Level value 20", "isready"], "readyok"); }
 });
+
+// Bilan des prises d'une suite de coups, pour me
+export function gainOf(start, sans, me){
+  const g = new Chess(start), won = [], lost = [];
+  sans.forEach(s => { const m = g.move(s); if(m.captured) (m.color === me ? won : lost).push(m.captured); });
+  return g.isCheckmate() ? { v:99, text:"Échec et mat." } : tally(won, lost);
+}
