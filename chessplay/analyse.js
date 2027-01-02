@@ -115,6 +115,14 @@ export function tryMoveSan(fen, san){
   return { fen:g.fen(), from:m.from, to:m.to, color:m.color, san:m.san, text:describe(fen, m.san) };
 }
 
+// Les n derniers coups joués dans une partie, du plus ancien au plus récent. Simple lecture, sans calcul.
+export function lastMoves(pgn, fen, n){
+  const g = new Chess();
+  try{ g.loadPgn(pgn); }catch(e){ return []; }
+  if(g.fen().split(" ")[0] !== fen.split(" ")[0]) return [];      // liste de coups en retard sur la position
+  return g.history({ verbose:true }).slice(-n).map(m => ({ from:m.from, to:m.to, color:m.color, text:describe(m.before, m.san) }));
+}
+
 // Joue un coup choisi par la personne, sans aucun calcul
 export function tryMove(fen, move){
   const g = new Chess(fen), m = g.move({ ...move, promotion:"q" });
